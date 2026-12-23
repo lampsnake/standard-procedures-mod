@@ -1,0 +1,287 @@
+import functools
+import hashlib
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import zipfile
+from pathlib import Path
+
+if not __debug__:
+    raise RuntimeError("assertions required; disable PYTHONOPTIMIZE")
+
+ROOT = Path(__file__).resolve().parent.parent
+EXE = ROOT / "launcher" / "bin" / "SPModLauncher.exe"
+BASE = Path(r"D:\Standard Procedures\Standard_Procedures.pck.orig")
+OVERLAY = ROOT / "build" / "overlay"
+WORK = ROOT / "build" / "updater_tests"
+RELEASE = WORK / "release"
+
+PCK = "Standard_Procedures.pck"
+PCK_ORIG = "Standard_Procedures.pck.orig"
+PCK_BAK = "Standard_Procedures.pck.modbak"
+STATE = "spmod_state.json"
+
+REQUESTS = []
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        REQUESTS.append(self.path)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def start_server(directory):
+    handler = functools.partial(Handler, directory=str(directory))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, "http://127.0.0.1:{}".format(httpd.server_address[1])
+
+
+def stop_server(httpd):
+    if httpd is not None:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def case(name):
+    path = WORK / name
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+    return path
+
+
+def make_zip(path, entries):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for src, name in entries:
+            zf.write(src, name)
+
+
+def run_update(game_dir, manifest_url):
+    return subprocess.run(
+        [
+            str(EXE),
+            "--update-only",
+            "--manifest",
+            manifest_url,
+            "--game-dir",
+            str(game_dir),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=900,
+    )
+
+
+def read_state(game_dir):
+    return json.loads((game_dir / STATE).read_text(encoding="utf-8-sig"))
+
+
+def build_release():
+    shutil.rmtree(WORK, ignore_errors=True)
+    RELEASE.mkdir(parents=True)
+
+    full = RELEASE / PCK
+    result = subprocess.run(
+        [str(EXE), "--pack", str(BASE), str(OVERLAY), str(full)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+
+    overlay_files = sorted(
+        p.relative_to(OVERLAY).as_posix() for p in OVERLAY.rglob("*") if p.is_file()
+    )
+    assert len(overlay_files) == 4, overlay_files
+    make_zip(
+        RELEASE / "overlay.zip",
+        [(OVERLAY / rel, rel) for rel in overlay_files],
+    )
+
+    # Broken overlay: an extra file that is not in overlay.files.
+    extra = WORK / "extra.gdc"
+    extra.write_bytes(b"extra")
+    make_zip(
+        RELEASE / "overlay_extra.zip",
+        [(OVERLAY / rel, rel) for rel in overlay_files] + [(extra, "extra/hack.gdc")],
+    )
+
+    base_sha = sha256_file(BASE)
+    pck_sha = sha256_file(full)
+
+    def manifest(overlay_name="overlay.zip", full_name=PCK, notes="Заметки релиза."):
+        overlay_path = RELEASE / overlay_name
+        # A missing asset keeps a dummy hash: that URL must never be fetched.
+        overlay_sha = sha256_file(overlay_path) if overlay_path.exists() else "0" * 64
+        overlay_size = overlay_path.stat().st_size if overlay_path.exists() else 0
+        return {
+            "version": "1.0.0",
+            "notes": notes,
+            "base": {"sha256": base_sha, "size": BASE.stat().st_size},
+            "pck": {"sha256": pck_sha, "size": full.stat().st_size},
+            "overlay": {
+                "url": overlay_name,
+                "sha256": overlay_sha,
+                "size": overlay_size,
+                "files": overlay_files,
+            },
+            "full": {
+                "url": full_name,
+                "sha256": pck_sha,
+                "size": full.stat().st_size,
+            },
+        }
+
+    def write(name, data):
+        (RELEASE / name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    write("manifest.json", manifest())
+    write("manifest_badfull.json", manifest(full_name="missing.pck"))
+    write("manifest_badoverlay.json", manifest(overlay_name="missing-overlay.zip"))
+    write("manifest_overlay_extra.json", manifest(overlay_name="overlay_extra.zip"))
+    (RELEASE / "manifest_bad.json").write_text("{ this is not json ", encoding="utf-8")
+
+    return {"base_sha": base_sha, "pck_sha": pck_sha}
+
+
+def main():
+    assert EXE.is_file(), "missing {}; run launcher\\build.ps1".format(EXE)
+    assert BASE.is_file(), BASE
+    assert OVERLAY.is_dir(), OVERLAY
+
+    release = build_release()
+    base_sha = release["base_sha"]
+    pck_sha = release["pck_sha"]
+
+    httpd, base_url = start_server(RELEASE)
+    installed = None
+    try:
+        # 1. .pck.orig present, full.url broken -> delta, state written.
+        d = case("1_orig_delta")
+        os.link(BASE, d / PCK_ORIG)
+        r = run_update(d, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=delta version=1.0.0" in r.stdout, r.stdout
+        assert sha256_file(d / PCK) == pck_sha
+        assert not (d / PCK_BAK).exists()
+        state = read_state(d)
+        assert state["version"] == "1.0.0", state
+        assert state["pck_sha256"] == pck_sha, state
+
+        # 4. Second run -> UP_TO_DATE, nothing but the manifest is fetched.
+        before = len(REQUESTS)
+        r = run_update(d, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UP_TO_DATE version=1.0.0" in r.stdout, r.stdout
+        assert REQUESTS[before:] == ["/manifest_badfull.json"], REQUESTS[before:]
+        installed = d / PCK
+
+        # 2. No .pck.orig, installed .pck is the pristine base -> .pck.orig created, delta.
+        d2 = case("2_installed_is_base")
+        os.link(BASE, d2 / PCK)
+        r = run_update(d2, base_url + "/manifest.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=delta version=1.0.0" in r.stdout, r.stdout
+        assert (d2 / PCK_ORIG).is_file()
+        assert sha256_file(d2 / PCK_ORIG) == base_sha
+        assert sha256_file(d2 / PCK) == pck_sha
+        assert read_state(d2)["pck_sha256"] == pck_sha
+        shutil.rmtree(d2)
+
+        # 3. No usable base, overlay.url broken -> full, old .pck kept as .modbak.
+        d3 = case("3_no_base_full")
+        (d3 / PCK).write_bytes(b"old unrelated pck")
+        r = run_update(d3, base_url + "/manifest_badoverlay.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=full version=1.0.0" in r.stdout, r.stdout
+        assert sha256_file(d3 / PCK) == pck_sha
+        assert (d3 / PCK_BAK).read_bytes() == b"old unrelated pck"
+        assert not (d3 / PCK_ORIG).exists()
+        assert read_state(d3)["pck_sha256"] == pck_sha
+        shutil.rmtree(d3)
+
+        # 5. Broken overlay (extra file) -> full fallback.
+        d5 = case("5_bad_overlay")
+        os.link(BASE, d5 / PCK_ORIG)
+        r = run_update(d5, base_url + "/manifest_overlay_extra.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=full version=1.0.0" in r.stdout, r.stdout
+        assert sha256_file(d5 / PCK) == pck_sha
+        shutil.rmtree(d5)
+
+        # 6a. Manifest returns 404, game installed -> LAUNCH_EXISTING.
+        d6 = case("6a_404_installed")
+        os.link(installed, d6 / PCK)
+        r = run_update(d6, base_url + "/no-such-manifest.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "LAUNCH_EXISTING" in r.stdout, r.stdout
+        shutil.rmtree(d6)
+
+        # 6b. Server down, game installed -> LAUNCH_EXISTING exit 0.
+        stop_server(httpd)
+        httpd = None
+        d7 = case("6b_offline_installed")
+        os.link(installed, d7 / PCK)
+        r = run_update(d7, base_url + "/manifest.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "LAUNCH_EXISTING" in r.stdout, r.stdout
+        shutil.rmtree(d7)
+
+        # 6c. Server down, no .pck -> UPDATE_FAIL exit 1.
+        d8 = case("6c_offline_missing")
+        r = run_update(d8, base_url + "/manifest.json")
+        assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
+        assert r.stdout.startswith("UPDATE_FAIL "), r.stdout
+        shutil.rmtree(d8)
+    finally:
+        stop_server(httpd)
+
+    # 7. Absolute URLs with empty notes work; broken JSON fails without touching .pck.
+    httpd, base_url = start_server(RELEASE)
+    try:
+        data = json.loads((RELEASE / "manifest.json").read_text(encoding="utf-8"))
+        data["notes"] = ""
+        data["overlay"]["url"] = base_url + "/overlay.zip"
+        data["full"]["url"] = base_url + "/" + PCK
+        (RELEASE / "manifest_abs.json").write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+
+        d9 = case("7_absolute_urls")
+        os.link(BASE, d9 / PCK_ORIG)
+        r = run_update(d9, base_url + "/manifest_abs.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=delta version=1.0.0" in r.stdout, r.stdout
+        assert sha256_file(d9 / PCK) == pck_sha
+        shutil.rmtree(d9)
+
+        d10 = case("7_bad_json")
+        os.link(installed, d10 / PCK)
+        r = run_update(d10, base_url + "/manifest_bad.json")
+        assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
+        assert r.stdout.startswith("UPDATE_FAIL "), r.stdout
+        assert sha256_file(d10 / PCK) == pck_sha, "broken manifest must not touch .pck"
+        assert not (d10 / STATE).exists()
+        shutil.rmtree(d10)
+    finally:
+        stop_server(httpd)
+
+    shutil.rmtree(WORK, ignore_errors=True)
+    print("OK: updater delta/full/offline scenarios pass (pck sha256 {})".format(pck_sha))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
