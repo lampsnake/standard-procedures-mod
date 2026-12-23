@@ -11,6 +11,7 @@ namespace SPMod
         private const string DefaultManifestUrl = "https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/manifest.json";
         private const string PackUsage = "usage: SPModLauncher.exe --pack <base.pck> <overlay_dir> <out.pck>";
         private const string UpdateUsage = "usage: SPModLauncher.exe --update-only [--manifest <url>] [--game-dir <dir>]";
+        private const string CleanUsage = "usage: SPModLauncher.exe --clean [--game-dir <dir>]";
         private const string GuiUsage = "usage: SPModLauncher.exe [--manifest <url>] [--no-launch] [--game-dir <dir>]";
 
         [STAThread]
@@ -30,6 +31,8 @@ namespace SPMod
                 }
                 if (args.Length > 0 && args[0] == "--update-only")
                     return UpdateOnly(args);
+                if (args.Length > 0 && args[0] == "--clean")
+                    return CleanOnly(args);
                 return RunGui(args);
             }
             catch (Exception ex)
@@ -98,6 +101,37 @@ namespace SPMod
             catch (Exception ex)
             {
                 Console.WriteLine("UPDATE_FAIL " + ex.Message);
+                return 1;
+            }
+        }
+
+        private static int CleanOnly(string[] args)
+        {
+            string gameDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (args[i] == "--game-dir" && i + 1 < args.Length)
+                    gameDir = args[++i];
+                else
+                {
+                    Console.Error.WriteLine(CleanUsage);
+                    return 2;
+                }
+            }
+            try
+            {
+                if (IsGameRunning(gameDir))
+                {
+                    Console.WriteLine("CLEAN_FAIL Закройте игру Standard Procedures (Standard_Procedures.exe) и повторите.");
+                    return 1;
+                }
+                Updater.CleanOldMods(gameDir, true);
+                Console.WriteLine("CLEAN_OK");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("CLEAN_FAIL " + ex.Message);
                 return 1;
             }
         }

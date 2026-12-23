@@ -170,6 +170,16 @@ namespace SPMod
             if (gameRunning != null && gameRunning())
                 throw new UpdateException("Закройте игру Standard Procedures (Standard_Procedures.exe) и повторите обновление.");
 
+            Report(progress, 6, "Удаление старых модов...");
+            try
+            {
+                CleanOldMods(gameDir, true);
+            }
+            catch (Exception ex)
+            {
+                throw new UpdateException("Не удалось удалить старые моды: " + Describe(ex));
+            }
+
             string basePck = FindBase(pck, manifest, progress);
             string newPck = pck + ".new";
             string tempDir = Path.Combine(Path.GetTempPath(), "spmod_update_" + Guid.NewGuid().ToString("N"));
@@ -203,10 +213,7 @@ namespace SPMod
                     mode = "full";
                 }
 
-                string backup = pck + BackupSuffix;
                 Report(progress, 95, "Установка...");
-                if (File.Exists(pck) && !File.Exists(backup))
-                    File.Copy(pck, backup);
                 if (File.Exists(pck))
                     File.Delete(pck);
                 File.Move(newPck, pck);
@@ -233,6 +240,31 @@ namespace SPMod
                 {
                 }
             }
+        }
+
+        // Removes old mods and stale mod artifacts so a fresh version installs cleanly.
+        // The original .pck.orig is kept: delta updates are built from it.
+        public static void CleanOldMods(string gameDir, bool removeInstalledPck)
+        {
+            if (string.IsNullOrEmpty(gameDir))
+                throw new ArgumentNullException("gameDir");
+            gameDir = Path.GetFullPath(gameDir);
+            string pck = Path.Combine(gameDir, PckName);
+            string mods = Path.Combine(gameDir, "mods");
+            if (Directory.Exists(mods))
+                Directory.Delete(mods, true);
+            string overrideCfg = Path.Combine(gameDir, "override.cfg");
+            if (File.Exists(overrideCfg))
+                File.Delete(overrideCfg);
+            if (File.Exists(pck + BackupSuffix))
+                File.Delete(pck + BackupSuffix);
+            string state = Path.Combine(gameDir, StateName);
+            if (File.Exists(state))
+                File.Delete(state);
+            if (File.Exists(pck + ".new"))
+                File.Delete(pck + ".new");
+            if (removeInstalledPck && File.Exists(pck + OrigSuffix) && File.Exists(pck))
+                File.Delete(pck);
         }
 
         internal static string Sha256(string path)

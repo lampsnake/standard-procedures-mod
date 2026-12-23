@@ -16,9 +16,19 @@
 просто запустит её.
 
 Перед обновлением закройте игру: лаунчер попросит об этом, если процесс
-`Standard_Procedures` запущен. Оригинальный `Standard_Procedures.pck` один раз сохраняется
-как `Standard_Procedures.pck.modbak`, а оригинал игры — как `Standard_Procedures.pck.orig`
-(он нужен для маленьких дельта-обновлений).
+`Standard_Procedures` запущен. Перед установкой новой версии лаунчер сам удаляет старые
+моды и их следы: папку `mods/` (например, MorePlayers), `override.cfg`, старый
+`Standard_Procedures.pck`, `.modbak`, `spmod_state.json` и временный `.pck.new`.
+Оригинал игры `Standard_Procedures.pck.orig` не трогается — из него собирается новая
+версия.
+
+Удалить старые моды вручную (без установки) можно так:
+
+```powershell
+SPModLauncher.exe --clean
+```
+
+(выведет `CLEAN_OK`; `Standard_Procedures.pck` удаляется, если рядом есть `.pck.orig`).
 
 ## Управление
 

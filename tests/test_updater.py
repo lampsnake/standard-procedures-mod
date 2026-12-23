@@ -85,6 +85,16 @@ def run_update(game_dir, manifest_url):
     )
 
 
+def run_clean(game_dir):
+    return subprocess.run(
+        [str(EXE), "--clean", "--game-dir", str(game_dir)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=120,
+    )
+
+
 def read_state(game_dir):
     return json.loads((game_dir / STATE).read_text(encoding="utf-8-sig"))
 
@@ -200,17 +210,57 @@ def main():
         assert read_state(d2)["pck_sha256"] == pck_sha
         shutil.rmtree(d2)
 
-        # 3. No usable base, overlay.url broken -> full, old .pck kept as .modbak.
+        # 3. No usable base, overlay.url broken -> full; old mods/debug files cleaned, no .modbak.
         d3 = case("3_no_base_full")
         (d3 / PCK).write_bytes(b"old unrelated pck")
+        (d3 / "mods" / "MorePlayers").mkdir(parents=True)
+        (d3 / "mods" / "MorePlayers" / "mod.gd").write_text("x", encoding="utf-8")
+        (d3 / "override.cfg").write_text("[autoload]\n", encoding="utf-8")
+        (d3 / PCK_BAK).write_bytes(b"old backup")
+        (d3 / STATE).write_text("{}", encoding="utf-8")
+        (d3 / (PCK + ".new")).write_bytes(b"stale")
         r = run_update(d3, base_url + "/manifest_badoverlay.json")
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
         assert "UPDATE_OK mode=full version=1.0.0" in r.stdout, r.stdout
         assert sha256_file(d3 / PCK) == pck_sha
-        assert (d3 / PCK_BAK).read_bytes() == b"old unrelated pck"
+        assert not (d3 / PCK_BAK).exists()
+        assert not (d3 / "mods").exists()
+        assert not (d3 / "override.cfg").exists()
+        assert not (d3 / (PCK + ".new")).exists()
         assert not (d3 / PCK_ORIG).exists()
         assert read_state(d3)["pck_sha256"] == pck_sha
         shutil.rmtree(d3)
+
+        # 8. --clean removes old mods + installed pck (with .orig present), keeps .pck.orig.
+        d11 = case("8_clean")
+        os.link(BASE, d11 / PCK_ORIG)
+        (d11 / PCK).write_bytes(b"old mod pck")
+        (d11 / "mods").mkdir()
+        (d11 / "mods" / "mod.gd").write_text("x", encoding="utf-8")
+        (d11 / "override.cfg").write_text("x", encoding="utf-8")
+        (d11 / PCK_BAK).write_bytes(b"x")
+        (d11 / STATE).write_text("{}", encoding="utf-8")
+        (d11 / (PCK + ".new")).write_bytes(b"x")
+        r = run_clean(d11)
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert r.stdout.strip() == "CLEAN_OK", r.stdout
+        assert (d11 / PCK_ORIG).is_file() and sha256_file(d11 / PCK_ORIG) == base_sha
+        for leftover in [PCK, PCK_BAK, STATE, PCK + ".new", "mods", "override.cfg"]:
+            assert not (d11 / leftover).exists(), leftover
+        r = run_update(d11, base_url + "/manifest.json")
+        assert r.returncode == 0 and "UPDATE_OK mode=delta version=1.0.0" in r.stdout, (r.returncode, r.stdout, r.stderr)
+        assert sha256_file(d11 / PCK) == pck_sha
+        shutil.rmtree(d11)
+
+        # 8b. --clean without .pck.orig keeps installed pck (it may be the delta base).
+        d12 = case("8b_clean_no_orig")
+        (d12 / PCK).write_bytes(b"keep me")
+        (d12 / "override.cfg").write_text("x", encoding="utf-8")
+        r = run_clean(d12)
+        assert r.returncode == 0 and r.stdout.strip() == "CLEAN_OK", (r.returncode, r.stdout, r.stderr)
+        assert (d12 / PCK).read_bytes() == b"keep me"
+        assert not (d12 / "override.cfg").exists()
+        shutil.rmtree(d12)
 
         # 5. Broken overlay (extra file) -> full fallback.
         d5 = case("5_bad_overlay")
