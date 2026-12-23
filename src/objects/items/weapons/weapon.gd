@@ -114,6 +114,9 @@ func cycle_round(magazine: Item):
 
 	can_chamber_round = true
 
+func has_infinite_ammo() -> bool:
+	return Globals.infinite_ammo_enabled and anchor_master is Arm and anchor_master.human.id == Network.steam_id
+
 func use_center_aim(human: Human) -> bool:
 	return Globals.aim_mod_enabled and Network.is_authority(self) and is_instance_valid(human.player) and human.player.camera.current
 

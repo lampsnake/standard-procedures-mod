@@ -1,6 +1,9 @@
 extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
+const MOD_MONEY_AMOUNT: int = 999999
+const MOVE_SPEED_MOD_MULTIPLIER: float = 2.0
+const FIRE_RATE_MOD_DIVISOR: float = 3.0
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
@@ -12,7 +15,13 @@ var time: float = 0.0
 var physics_time: float = 0.0
 var main: Main = null
 var gamemode: GamemodeManager = null
-var cheat_indicator: Label = null
+var cheat_indicator: VBoxContainer = null
+var cheat_indicator_common: Label = null
+var cheat_indicator_money: Label = null
+var cheat_indicator_f7: Label = null
+var cheat_indicator_f8: Label = null
+var cheat_indicator_speed: Label = null
+var cheat_indicator_fire_rate: Label = null
 
 var networking_buffer_msec: int = 30
 var networking_interpolation = 24.0
@@ -30,6 +39,13 @@ var aim_mod_enabled: bool = false
 var aim_mod_key_was_down: bool = false
 var infinite_ammo_enabled: bool = false
 var infinite_ammo_key_was_down: bool = false
+var money_mod_enabled: bool = false
+var money_mod_key_was_down: bool = false
+var speed_mod_enabled: bool = false
+var speed_mod_key_was_down: bool = false
+var fire_rate_mod_enabled: bool = false
+var fire_rate_mod_key_was_down: bool = false
+var money_mod_next_request_ms: int = 0
 
 func _process(delta: float) -> void :
 	frame += 1
@@ -47,8 +63,29 @@ func _process(delta: float) -> void :
 		print("InfiniteAmmo: ", "ON" if infinite_ammo_enabled else "OFF")
 	infinite_ammo_key_was_down = f7_down
 
+	var f6_down = Input.is_key_pressed(KEY_F6)
+	if f6_down and !money_mod_key_was_down:
+		money_mod_enabled = !money_mod_enabled
+		money_mod_next_request_ms = 0
+		print("MoneyMod: ", "ON" if money_mod_enabled else "OFF")
+	money_mod_key_was_down = f6_down
+
+	var f9_down = Input.is_key_pressed(KEY_F9)
+	if f9_down and !speed_mod_key_was_down:
+		speed_mod_enabled = !speed_mod_enabled
+		print("SpeedMod: ", "ON" if speed_mod_enabled else "OFF")
+	speed_mod_key_was_down = f9_down
+
+	var f10_down = Input.is_key_pressed(KEY_F10)
+	if f10_down and !fire_rate_mod_key_was_down:
+		fire_rate_mod_enabled = !fire_rate_mod_enabled
+		print("FireRateMod: ", "ON" if fire_rate_mod_enabled else "OFF")
+	fire_rate_mod_key_was_down = f10_down
+
 	if infinite_ammo_enabled:
 		_refill_local_items()
+	_update_fire_rate_mod()
+	_update_money_mod()
 
 	networking_buffer_msec = int((float(ping) * 1.5) + 20.0)
 
@@ -66,17 +103,42 @@ func _update_cheat_indicator() -> void:
 		var layer: CanvasLayer = CanvasLayer.new()
 		layer.layer = 128
 		add_child(layer)
-		cheat_indicator = Label.new()
-		cheat_indicator.text = "● ЧИТЫ"
+		cheat_indicator = VBoxContainer.new()
 		cheat_indicator.position = Vector2(12, 10)
 		cheat_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cheat_indicator.add_theme_font_size_override("font_size", 16)
-		cheat_indicator.add_theme_constant_override("outline_size", 4)
-		cheat_indicator.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		cheat_indicator.add_theme_constant_override("separation", 2)
 		layer.add_child(cheat_indicator)
+		cheat_indicator_common = _make_cheat_label("● ЧИТЫ", 16, 4)
+		cheat_indicator_money = _make_cheat_label("● F6 - деньги", 14, 3)
+		cheat_indicator_f7 = _make_cheat_label("● F7 - патроны", 14, 3)
+		cheat_indicator_f8 = _make_cheat_label("● F8 - прицел", 14, 3)
+		cheat_indicator_speed = _make_cheat_label("● F9 - бег x2", 14, 3)
+		cheat_indicator_fire_rate = _make_cheat_label("● F10 - темп x3", 14, 3)
+		cheat_indicator.add_child(cheat_indicator_common)
+		cheat_indicator.add_child(cheat_indicator_money)
+		cheat_indicator.add_child(cheat_indicator_f7)
+		cheat_indicator.add_child(cheat_indicator_f8)
+		cheat_indicator.add_child(cheat_indicator_speed)
+		cheat_indicator.add_child(cheat_indicator_fire_rate)
 	cheat_indicator.visible = is_instance_valid(gamemode) and gamemode.is_inside_tree() and !hud_hidden
-	var indicator_color: Color = Color(0.25, 1.0, 0.4) if aim_mod_enabled or infinite_ammo_enabled else Color(1.0, 0.25, 0.2)
-	cheat_indicator.add_theme_color_override("font_color", indicator_color)
+	var active_color: Color = Color(0.25, 1.0, 0.4)
+	var inactive_color: Color = Color(1.0, 0.25, 0.2)
+	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled
+	cheat_indicator_common.add_theme_color_override("font_color", active_color if any_cheat else inactive_color)
+	cheat_indicator_money.add_theme_color_override("font_color", active_color if money_mod_enabled else inactive_color)
+	cheat_indicator_f7.add_theme_color_override("font_color", active_color if infinite_ammo_enabled else inactive_color)
+	cheat_indicator_f8.add_theme_color_override("font_color", active_color if aim_mod_enabled else inactive_color)
+	cheat_indicator_speed.add_theme_color_override("font_color", active_color if speed_mod_enabled else inactive_color)
+	cheat_indicator_fire_rate.add_theme_color_override("font_color", active_color if fire_rate_mod_enabled else inactive_color)
+
+func _make_cheat_label(text_value: String, font_size: int, outline_size: int) -> Label:
+	var label: Label = Label.new()
+	label.text = text_value
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_constant_override("outline_size", outline_size)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	return label
 
 func _physics_process(delta: float) -> void :
 	physics_frame += 1
@@ -96,11 +158,66 @@ func _refill_local_items() -> void:
 		_refill_item(item)
 
 func _refill_item(item: Item) -> void:
+	if !is_instance_valid(item) or Network.get_authority(item) != Network.steam_id: return
 	if item.bullets_left < item.max_bullets:
 		item.bullets_left = item.max_bullets
 	for attachment: Item in item.attachments:
 		if is_instance_valid(attachment):
 			_refill_item(attachment)
+
+func _update_fire_rate_mod() -> void:
+	if !main or !is_instance_valid(main.world): return
+	var human: Human = get_human_by_id(Network.steam_id)
+	if !is_instance_valid(human): return
+	for arm: Arm in [human.armL_manager, human.armR_manager]:
+		if is_instance_valid(arm.attached_item):
+			_apply_fire_rate_to_item(arm.attached_item)
+			for attachment: Item in arm.attached_item.attachments:
+				_apply_fire_rate_to_item(attachment)
+
+func _apply_fire_rate_to_item(item: Item) -> void:
+	if !is_instance_valid(item) or !(item is Weapon): return
+	var weapon: Weapon = item
+	if fire_rate_mod_enabled:
+		if !weapon.has_meta("mod_base_firing_speed"):
+			weapon.set_meta("mod_base_firing_speed", weapon.firing_speed)
+		weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed")) / FIRE_RATE_MOD_DIVISOR
+	elif weapon.has_meta("mod_base_firing_speed"):
+		weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed"))
+		weapon.remove_meta("mod_base_firing_speed")
+
+func get_move_speed_multiplier(player_id: int) -> float:
+	return MOVE_SPEED_MOD_MULTIPLIER if speed_mod_enabled and player_id == Network.steam_id else 1.0
+
+func _update_money_mod() -> void:
+	if !money_mod_enabled or !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
+	if Network.is_host:
+		_mod_grant_money(Network.steam_id, MOD_MONEY_AMOUNT)
+	elif _get_displayed_cash() < MOD_MONEY_AMOUNT and Time.get_ticks_msec() >= money_mod_next_request_ms:
+		money_mod_next_request_ms = Time.get_ticks_msec() + 1000
+		Network.send(1, self, "RPC_mod_request_money", [MOD_MONEY_AMOUNT])
+
+func RPC_mod_request_money(remote_id: int, amount: int) -> void:
+	if !Network.is_host: return
+	_mod_grant_money(remote_id, amount)
+
+func _mod_grant_money(player_id: int, amount: int) -> void:
+	if !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
+	if !gamemode.player_stats.has(player_id): return
+	var current_cash: int = gamemode.get_player_stat(player_id, "cash")
+	if current_cash >= amount: return
+	gamemode.set_player_stat(player_id, "cash", amount)
+	Network.send(player_id, gamemode, "RPC_update_player_cash", [amount, amount - current_cash, "MOD MONEY"])
+
+func _get_displayed_cash() -> int:
+	if !is_instance_valid(gamemode) or !is_instance_valid(gamemode.cash_label): return 0
+	var digits: String = ""
+	var text_value: String = gamemode.cash_label.text
+	for i in text_value.length():
+		var ch: String = text_value[i]
+		if ch >= "0" and ch <= "9":
+			digits += ch
+	return int(digits) if digits != "" else 0
 
 func _notification(what: int) -> void :
 	match what:
