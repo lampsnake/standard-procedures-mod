@@ -1,19 +1,34 @@
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
 
 namespace SPMod
 {
     internal static class Program
     {
+        private const string DefaultManifestUrl = "https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/manifest.json";
+        private const string PackUsage = "usage: SPModLauncher.exe --pack <base.pck> <overlay_dir> <out.pck>";
+        private const string UpdateUsage = "usage: SPModLauncher.exe --update-only [--manifest <url>] [--game-dir <dir>]";
+
         private static int Main(string[] args)
         {
             try
             {
-                if (args.Length == 4 && args[0] == "--pack")
+                if (args.Length > 0 && args[0] == "--pack")
                 {
+                    if (args.Length != 4)
+                    {
+                        Console.Error.WriteLine(PackUsage);
+                        return 2;
+                    }
                     Pck.Pack(args[1], args[2], args[3]);
                     return 0;
                 }
-                Console.Error.WriteLine("usage: SPModLauncher.exe --pack <base.pck> <overlay_dir> <out.pck>");
+                if (args.Length > 0 && args[0] == "--update-only")
+                    return UpdateOnly(args);
+                Console.Error.WriteLine(PackUsage);
+                Console.Error.WriteLine(UpdateUsage);
                 return 2;
             }
             catch (Exception ex)
@@ -21,6 +36,70 @@ namespace SPMod
                 Console.Error.WriteLine("error: " + ex.Message);
                 return 1;
             }
+        }
+
+        private static int UpdateOnly(string[] args)
+        {
+            string manifestUrl = DefaultManifestUrl;
+            string gameDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (args[i] == "--manifest" && i + 1 < args.Length)
+                    manifestUrl = args[++i];
+                else if (args[i] == "--game-dir" && i + 1 < args.Length)
+                    gameDir = args[++i];
+                else
+                {
+                    Console.Error.WriteLine(UpdateUsage);
+                    return 2;
+                }
+            }
+
+            try
+            {
+                UpdateResult result = Updater.Run(gameDir, manifestUrl, Progress, delegate() { return IsGameRunning(gameDir); }, true);
+                if (result.Updated)
+                    Console.WriteLine("UPDATE_OK mode=" + result.Mode + " version=" + result.Version);
+                else if (result.Version != null)
+                    Console.WriteLine("UP_TO_DATE version=" + result.Version);
+                else
+                    Console.WriteLine("LAUNCH_EXISTING");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("UPDATE_FAIL " + ex.Message);
+                return 1;
+            }
+        }
+
+        private static void Progress(int percent, string message)
+        {
+            Console.Error.WriteLine(message + " (" + percent + "%)");
+        }
+
+        private static bool IsGameRunning(string gameDir)
+        {
+            string dir = Path.GetFullPath(gameDir).TrimEnd(Path.DirectorySeparatorChar);
+            foreach (Process process in Process.GetProcessesByName("Standard_Procedures"))
+            {
+                try
+                {
+                    // Only the copy launched from this folder uses this Standard_Procedures.pck.
+                    string processDir = Path.GetDirectoryName(process.MainModule.FileName).TrimEnd(Path.DirectorySeparatorChar);
+                    if (string.Equals(processDir, dir, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch (Exception)
+                {
+                    return true;
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+            return false;
         }
     }
 }
