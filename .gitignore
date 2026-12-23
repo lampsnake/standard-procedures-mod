@@ -1,0 +1,6 @@
+build/
+release/
+launcher/bin/
+.tools/
+.superpowers/
+*.exe
