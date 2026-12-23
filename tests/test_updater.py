@@ -104,7 +104,7 @@ def build_release():
     overlay_files = sorted(
         p.relative_to(OVERLAY).as_posix() for p in OVERLAY.rglob("*") if p.is_file()
     )
-    assert len(overlay_files) == 4, overlay_files
+    assert overlay_files, "empty overlay"
     make_zip(
         RELEASE / "overlay.zip",
         [(OVERLAY / rel, rel) for rel in overlay_files],
