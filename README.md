@@ -1,29 +1,93 @@
 # Standard Procedures Mod
 
-Мод для игры Standard Procedures: точное прицеливание (F8), бесконечный запас патронов/зарядов (F7) и индикатор читов в HUD.
+Мод для игры Standard Procedures: точное прицеливание (F8), бесконечные патроны и
+заряды (F7), а также дополнительные читы — деньги (F6), бег ×2 (F9),
+скорострельность ×3 (F10) — и индикатор включённых читов в HUD.
 
-Установка и обновление — через `SPModLauncher.exe` из [последнего релиза](https://github.com/lampsnake/standard-procedures-mod/releases/latest).
+## Установка (для игрока)
+
+1. Скачайте `SPModLauncher.exe` из [последнего релиза](https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/SPModLauncher.exe).
+2. Положите его в папку игры, рядом с `Standard_Procedures.exe`.
+3. Запускайте игру через `SPModLauncher.exe` (можно сделать ярлык на рабочем столе).
+
+Лаунчер сам проверяет обновления мода, при необходимости скачивает их (обычно небольшую
+дельту — несколько десятков килобайт; при проблемах с дельтой — полный `Standard_Procedures.pck`
+около 321 МБ) и запускает игру. Если GitHub недоступен, а игра уже установлена, лаунчер
+просто запустит её.
+
+Перед обновлением закройте игру: лаунчер попросит об этом, если процесс
+`Standard_Procedures` запущен. Оригинальный `Standard_Procedures.pck` один раз сохраняется
+как `Standard_Procedures.pck.modbak`, а оригинал игры — как `Standard_Procedures.pck.orig`
+(он нужен для маленьких дельта-обновлений).
+
+## Управление
+
+| Клавиша | Чит |
+|---------|-----|
+| F6 | деньги (999 999 ₽) |
+| F7 | бесконечные патроны и заряды |
+| F8 | точное прицеливание |
+| F9 | скорость бега ×2 |
+| F10 | скорострельность ×3 |
+
+Включённые читы видны в HUD слева сверху: строка «● ЧИТЫ» (зелёная, если включён хотя бы
+один чит) и строки «● F6 - деньги», «● F7 - патроны», «● F8 - прицел», «● F9 - бег x2»,
+«● F10 - темп x3». Индикатор показывается только в игре (не в меню и лобби) и скрывается
+вместе с HUD.
+
+Деньги работают по-настоящему только если мод установлен и у хоста: гость с модом
+запрашивает деньги у хоста. Если у хоста мода нет, у гостя меняется только цифра на экране.
+Остальные читы действуют только на вашем клиенте и ваше оружие.
+
+## Выпуск новой версии (для автора)
+
+Изменения мода — правки `.gd` в `src/`. Новая версия выпускается одной командой из папки
+`ModDev`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.1.0 -Notes "Что нового..."
+```
+
+Скрипт компилирует `src/**/*.gd` в overlay, собирает `SPModLauncher.exe`, пересобирает
+полный `Standard_Procedures.pck` из `Standard_Procedures.pck.orig`, упаковывает
+`overlay.zip`, считает SHA-256 и пишет `release\manifest.json`, затем коммитит исходники,
+ставит тег `v1.1.0`, пушит ветку с тегом и создаёт GitHub Release с файлами `manifest.json`,
+`overlay.zip`, `Standard_Procedures.pck` и `SPModLauncher.exe`.
+
+- `-SkipGit` — не коммитить, не тегировать и не пушить (локальная сборка).
+- `-SkipPublish` — не создавать GitHub Release.
+- `-BasePck <путь>` — другой оригинальный PCK игры (по умолчанию
+  `D:\Standard Procedures\Standard_Procedures.pck.orig`).
+
+Что должно быть готово на машине автора:
+
+- `gdre_tools.exe` в `.tools\gdre\gdre_tools.exe` (или переменная окружения `GDRE_TOOLS`) —
+  компилятор GDScript;
+- встроенный `csc.exe` из .NET Framework 4.x (есть в Windows);
+- `gh`, авторизованный как владелец репозитория `lampsnake/standard-procedures-mod`;
+- `origin` в git настроен на этот репозиторий и есть право push.
+
+Версия в `-Version` должна быть новой: тег `v<версия>` не должен существовать.
+
+Проверка перед публикацией:
+
+```powershell
+python tests\test_pack.py
+python tests\test_updater.py
+python tests\test_release_assets.py
+```
 
 ## Структура
 
 - `src/` — изменённые `.gd`-скрипты мода
-- `tools/build_mod.ps1` — компиляция `src/**/*.gd` в `.gdc` (через `gdre_tools`) и сборка overlay в `build/overlay`
-- `launcher/` — исходники `SPModLauncher.exe` (упаковщик PCK и лаунчер)
+- `launcher/` — исходники `SPModLauncher.exe` (WinForms-лаунчер, упаковщик PCK и
+  автообновление)
+- `tools/build_mod.ps1` — компиляция `src/**/*.gd` в `.gdc` (через `gdre_tools`) и сборка
+  overlay в `build/overlay`
+- `tools/release.ps1` — выпуск релиза: сборка, PCK, `overlay.zip`, манифест, git-тег,
+  GitHub Release
 - `tests/test_overlay.py` — проверка overlay против `Standard_Procedures.pck.orig`
 - `tests/test_pack.py` — проверка упаковщика PCK
+- `tests/test_updater.py` — сценарии обновления (дельта, полный PCK, офлайн)
+- `tests/test_release_assets.py` — проверка файлов и манифеста релиза
 - `docs/` — дизайн и планы
-
-## Сборка overlay
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\build_mod.ps1
-python tests\test_overlay.py build\overlay
-```
-
-## Сборка лаунчера и PCK
-
-```powershell
-powershell -ExecutionPolicy Bypass -File launcher\build.ps1
-launcher\bin\SPModLauncher.exe --pack "D:\Standard Procedures\Standard_Procedures.pck.orig" build\overlay build\full.pck
-python tests\test_pack.py
-```
