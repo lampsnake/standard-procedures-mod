@@ -9,6 +9,6 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir "SPModLauncher.exe"
 $sources = Get-ChildItem $root -Filter *.cs | ForEach-Object { $_.FullName }
 
-& $csc /nologo /target:exe /platform:anycpu /optimize+ /out:$out /reference:System.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Net.Http.dll $sources
+& $csc /nologo /target:exe /platform:anycpu /optimize+ /out:$out /reference:System.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Net.Http.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll $sources
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 Write-Host "built $out"

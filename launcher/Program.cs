@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Windows.Forms;
 
 namespace SPMod
 {
@@ -10,7 +11,9 @@ namespace SPMod
         private const string DefaultManifestUrl = "https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/manifest.json";
         private const string PackUsage = "usage: SPModLauncher.exe --pack <base.pck> <overlay_dir> <out.pck>";
         private const string UpdateUsage = "usage: SPModLauncher.exe --update-only [--manifest <url>] [--game-dir <dir>]";
+        private const string GuiUsage = "usage: SPModLauncher.exe [--manifest <url>] [--no-launch] [--game-dir <dir>]";
 
+        [STAThread]
         private static int Main(string[] args)
         {
             try
@@ -27,15 +30,41 @@ namespace SPMod
                 }
                 if (args.Length > 0 && args[0] == "--update-only")
                     return UpdateOnly(args);
-                Console.Error.WriteLine(PackUsage);
-                Console.Error.WriteLine(UpdateUsage);
-                return 2;
+                return RunGui(args);
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine("error: " + ex.Message);
                 return 1;
             }
+        }
+
+        private static int RunGui(string[] args)
+        {
+            string manifestUrl = DefaultManifestUrl;
+            string gameDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            bool noLaunch = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--manifest" && i + 1 < args.Length)
+                    manifestUrl = args[++i];
+                else if (args[i] == "--game-dir" && i + 1 < args.Length)
+                    gameDir = args[++i];
+                else if (args[i] == "--no-launch")
+                    noLaunch = true;
+                else
+                {
+                    Console.Error.WriteLine(PackUsage);
+                    Console.Error.WriteLine(UpdateUsage);
+                    Console.Error.WriteLine(GuiUsage);
+                    return 2;
+                }
+            }
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new LauncherForm(gameDir, manifestUrl, noLaunch));
+            return Environment.ExitCode;
         }
 
         private static int UpdateOnly(string[] args)
@@ -78,7 +107,7 @@ namespace SPMod
             Console.Error.WriteLine(message + " (" + percent + "%)");
         }
 
-        private static bool IsGameRunning(string gameDir)
+        internal static bool IsGameRunning(string gameDir)
         {
             string dir = Path.GetFullPath(gameDir).TrimEnd(Path.DirectorySeparatorChar);
             foreach (Process process in Process.GetProcessesByName("Standard_Procedures"))
