@@ -30,6 +30,7 @@ namespace SPMod
     {
         public bool Updated;
         public string Version;
+        public string Notes;
         public string Mode;
         public string Message;
     }
@@ -146,6 +147,7 @@ namespace SPMod
                 {
                     UpdateResult existing = new UpdateResult();
                     existing.Mode = "none";
+                    existing.Notes = "";
                     existing.Message = "Манифест недоступен, запуск установленной игры: " + ex.Message;
                     return existing;
                 }
@@ -160,6 +162,7 @@ namespace SPMod
                 UpdateResult current = new UpdateResult();
                 current.Mode = "none";
                 current.Version = manifest.Version;
+                current.Notes = manifest.Notes ?? "";
                 current.Message = "Уже установлена версия " + manifest.Version;
                 return current;
             }
@@ -212,6 +215,7 @@ namespace SPMod
                 UpdateResult result = new UpdateResult();
                 result.Updated = true;
                 result.Version = manifest.Version;
+                result.Notes = manifest.Notes ?? "";
                 result.Mode = mode;
                 result.Message = "Установлена версия " + manifest.Version + " (" + mode + ")";
                 Report(progress, 100, result.Message);
