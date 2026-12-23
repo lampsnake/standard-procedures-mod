@@ -63,6 +63,8 @@ func chamber_round(magazine: Item, speed: float = chambering_speed):
 	else:
 		var chambering_tween = create_tween().set_trans(Tween.TRANS_CUBIC)
 		chambering_tween.tween_property(anim_slide_manager, slide_anim_parameter_path, 1.0, speed * 0.2).set_ease(Tween.EASE_IN)
+		if has_infinite_ammo():
+			chambering_tween.tween_property(anim_slide_manager, slide_anim_parameter_path, 0.0, speed * 0.8).set_ease(Tween.EASE_OUT)
 		chambering_tween.tween_callback(cycle_round.bind(magazine))
 
 func _on_do_primary_action(main_arm: Arm, off_arm: Arm) -> void :
