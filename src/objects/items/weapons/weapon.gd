@@ -110,7 +110,8 @@ func cycle_round(magazine: Item):
 	if magazine:
 		if magazine.bullets_left > 0:
 			magazine.bullets_left -= 1
-			bullets_left += 1
+			if bullets_left < max_bullets:
+				bullets_left += 1
 
 	can_chamber_round = true
 
@@ -142,7 +143,9 @@ func shoot_centered(human: Human, muzzle: Node3D, count: int, alt: bool = false)
 	var origin = muzzle.global_position
 	var forward = origin.direction_to(center_aim_point(human))
 	for i in count:
-		Network.send(1, Globals, "RPC_request_spawn_bullet", [origin, forward, human.player.get_path(), self.get_path(), alt, true])
+		# Keep the vanilla 5-argument RPC layout (no extra "centered" argument):
+		# hosts without the mod reject excess arguments.
+		Network.send(1, Globals, "RPC_request_spawn_bullet", [origin, forward, human.player.get_path(), self.get_path(), alt])
 	return true
 
 func shoot_round():

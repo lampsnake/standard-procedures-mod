@@ -169,16 +169,7 @@ namespace SPMod
 
             if (gameRunning != null && gameRunning())
                 throw new UpdateException("Закройте игру Standard Procedures (Standard_Procedures.exe) и повторите обновление.");
-
-            Report(progress, 6, "Удаление старых модов...");
-            try
-            {
-                CleanOldMods(gameDir, true);
-            }
-            catch (Exception ex)
-            {
-                throw new UpdateException("Не удалось удалить старые моды: " + Describe(ex));
-            }
+            ValidateGameDir(gameDir);
 
             string basePck = FindBase(pck, manifest, progress);
             string newPck = pck + ".new";
@@ -213,10 +204,20 @@ namespace SPMod
                     mode = "full";
                 }
 
-                Report(progress, 95, "Установка...");
+                Report(progress, 94, "Очистка старых модов...");
+                try
+                {
+                    CleanOldMods(gameDir, false, false);
+                }
+                catch (Exception ex)
+                {
+                    throw new UpdateException("Не удалось удалить старые моды: " + Describe(ex));
+                }
+                Report(progress, 96, "Установка...");
                 if (File.Exists(pck))
-                    File.Delete(pck);
-                File.Move(newPck, pck);
+                    File.Replace(newPck, pck, null);
+                else
+                    File.Move(newPck, pck);
                 WriteState(Path.Combine(gameDir, StateName), manifest.Version, expectedSha);
 
                 UpdateResult result = new UpdateResult();
@@ -244,11 +245,14 @@ namespace SPMod
 
         // Removes old mods and stale mod artifacts so a fresh version installs cleanly.
         // The original .pck.orig is kept: delta updates are built from it.
-        public static void CleanOldMods(string gameDir, bool removeInstalledPck)
+        // The active Standard_Procedures.pck is removed only on explicit --clean and only
+        // when .pck.orig can replace it; the updater keeps it until the new PCK is verified.
+        public static void CleanOldMods(string gameDir, bool removeInstalledPck, bool removeTempNew)
         {
             if (string.IsNullOrEmpty(gameDir))
                 throw new ArgumentNullException("gameDir");
             gameDir = Path.GetFullPath(gameDir);
+            ValidateGameDir(gameDir);
             string pck = Path.Combine(gameDir, PckName);
             string mods = Path.Combine(gameDir, "mods");
             if (Directory.Exists(mods))
@@ -261,10 +265,18 @@ namespace SPMod
             string state = Path.Combine(gameDir, StateName);
             if (File.Exists(state))
                 File.Delete(state);
-            if (File.Exists(pck + ".new"))
+            if (removeTempNew && File.Exists(pck + ".new"))
                 File.Delete(pck + ".new");
             if (removeInstalledPck && File.Exists(pck + OrigSuffix) && File.Exists(pck))
                 File.Delete(pck);
+        }
+
+        private static void ValidateGameDir(string gameDir)
+        {
+            string pck = Path.Combine(gameDir, PckName);
+            string exe = Path.Combine(gameDir, "Standard_Procedures.exe");
+            if (!File.Exists(pck) && !File.Exists(pck + OrigSuffix) && !File.Exists(exe))
+                throw new UpdateException("Это не папка игры Standard Procedures (нет Standard_Procedures.exe / .pck / .pck.orig): " + gameDir);
         }
 
         internal static string Sha256(string path)

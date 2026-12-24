@@ -161,6 +161,7 @@ def build_release():
     write("manifest_badfull.json", manifest(full_name="missing.pck"))
     write("manifest_badoverlay.json", manifest(overlay_name="missing-overlay.zip"))
     write("manifest_overlay_extra.json", manifest(overlay_name="overlay_extra.zip"))
+    write("manifest_bothbad.json", manifest(overlay_name="missing-overlay.zip", full_name="missing.pck"))
     (RELEASE / "manifest_bad.json").write_text("{ this is not json ", encoding="utf-8")
 
     return {"base_sha": base_sha, "pck_sha": pck_sha}
@@ -261,6 +262,32 @@ def main():
         assert (d12 / PCK).read_bytes() == b"keep me"
         assert not (d12 / "override.cfg").exists()
         shutil.rmtree(d12)
+
+        # 9. Failed delta + failed full: active .pck and old mods stay untouched.
+        d13 = case("9_failed_preserves_pck")
+        os.link(BASE, d13 / PCK_ORIG)
+        (d13 / PCK).write_bytes(b"working old pck")
+        (d13 / "mods").mkdir()
+        (d13 / "mods" / "keep.gd").write_text("x", encoding="utf-8")
+        r = run_update(d13, base_url + "/manifest_bothbad.json")
+        assert r.returncode == 1 and r.stdout.startswith("UPDATE_FAIL "), (r.returncode, r.stdout, r.stderr)
+        assert (d13 / PCK).read_bytes() == b"working old pck"
+        assert (d13 / "mods" / "keep.gd").exists()
+        assert not (d13 / STATE).exists()
+        shutil.rmtree(d13)
+
+        # 10. Wrong directory (no exe/pck/orig): neither --clean nor update deletes anything.
+        d14 = case("10_wrong_dir")
+        (d14 / "mods").mkdir()
+        (d14 / "mods" / "keep.gd").write_text("x", encoding="utf-8")
+        (d14 / "override.cfg").write_text("x", encoding="utf-8")
+        r = run_clean(d14)
+        assert r.returncode == 1 and r.stdout.startswith("CLEAN_FAIL "), (r.returncode, r.stdout, r.stderr)
+        r = run_update(d14, base_url + "/manifest.json")
+        assert r.returncode == 1 and r.stdout.startswith("UPDATE_FAIL "), (r.returncode, r.stdout, r.stderr)
+        assert (d14 / "mods" / "keep.gd").exists()
+        assert (d14 / "override.cfg").exists()
+        shutil.rmtree(d14)
 
         # 5. Broken overlay (extra file) -> full fallback.
         d5 = case("5_bad_overlay")

@@ -125,7 +125,7 @@ namespace SPMod
                     Console.WriteLine("CLEAN_FAIL Закройте игру Standard Procedures (Standard_Procedures.exe) и повторите.");
                     return 1;
                 }
-                Updater.CleanOldMods(gameDir, true);
+                Updater.CleanOldMods(gameDir, true, true);
                 Console.WriteLine("CLEAN_OK");
                 return 0;
             }

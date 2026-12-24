@@ -64,8 +64,8 @@ powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version 1.1.0 -Notes
 ставит тег `v1.1.0`, пушит ветку с тегом и создаёт GitHub Release с файлами `manifest.json`,
 `overlay.zip`, `Standard_Procedures.pck` и `SPModLauncher.exe`.
 
-- `-SkipGit` — не коммитить, не тегировать и не пушить (локальная сборка).
-- `-SkipPublish` — не создавать GitHub Release.
+- `-SkipGit` — локальная сборка без коммита, тега, пуша и без публикации релиза.
+- `-SkipPublish` — локальная сборка без GitHub Release (тег и пуш при этом выполняются, если не указан `-SkipGit`).
 - `-BasePck <путь>` — другой оригинальный PCK игры (по умолчанию
   `D:\Standard Procedures\Standard_Procedures.pck.orig`).
 

@@ -46,6 +46,7 @@ var speed_mod_key_was_down: bool = false
 var fire_rate_mod_enabled: bool = false
 var fire_rate_mod_key_was_down: bool = false
 var money_mod_next_request_ms: int = 0
+var fire_rate_modified_weapons: Dictionary = {}
 
 func _process(delta: float) -> void :
 	frame += 1
@@ -166,23 +167,40 @@ func _refill_item(item: Item) -> void:
 			_refill_item(attachment)
 
 func _update_fire_rate_mod() -> void:
-	if !main or !is_instance_valid(main.world): return
-	var human: Human = get_human_by_id(Network.steam_id)
-	if !is_instance_valid(human): return
-	for arm: Arm in [human.armL_manager, human.armR_manager]:
-		if is_instance_valid(arm.attached_item):
-			_apply_fire_rate_to_item(arm.attached_item)
-			for attachment: Item in arm.attached_item.attachments:
-				_apply_fire_rate_to_item(attachment)
+	var held_weapons: Array[Weapon] = []
+	if main and is_instance_valid(main.world):
+		var human: Human = get_human_by_id(Network.steam_id)
+		if is_instance_valid(human):
+			for arm: Arm in [human.armL_manager, human.armR_manager]:
+				if is_instance_valid(arm.attached_item):
+					_collect_weapon(arm.attached_item, held_weapons)
+					for attachment: Item in arm.attached_item.attachments:
+						_collect_weapon(attachment, held_weapons)
+	var held_ids: Dictionary = {}
+	for weapon in held_weapons:
+		held_ids[weapon.get_instance_id()] = true
+	for id in fire_rate_modified_weapons.keys():
+		var tracked = fire_rate_modified_weapons[id]
+		var weapon = tracked.get_ref() if tracked != null else null
+		if !is_instance_valid(weapon):
+			fire_rate_modified_weapons.erase(id)
+		elif !fire_rate_mod_enabled or !held_ids.has(id):
+			_restore_firing_speed(weapon)
+			fire_rate_modified_weapons.erase(id)
+	if fire_rate_mod_enabled:
+		for weapon in held_weapons:
+			if !weapon.has_meta("mod_base_firing_speed"):
+				weapon.set_meta("mod_base_firing_speed", weapon.firing_speed)
+			weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed")) / FIRE_RATE_MOD_DIVISOR
+			fire_rate_modified_weapons[weapon.get_instance_id()] = weakref(weapon)
 
-func _apply_fire_rate_to_item(item: Item) -> void:
+func _collect_weapon(item: Item, out: Array[Weapon]) -> void:
 	if !is_instance_valid(item) or !(item is Weapon): return
 	var weapon: Weapon = item
-	if fire_rate_mod_enabled:
-		if !weapon.has_meta("mod_base_firing_speed"):
-			weapon.set_meta("mod_base_firing_speed", weapon.firing_speed)
-		weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed")) / FIRE_RATE_MOD_DIVISOR
-	elif weapon.has_meta("mod_base_firing_speed"):
+	if !out.has(weapon): out.append(weapon)
+
+func _restore_firing_speed(weapon: Weapon) -> void:
+	if weapon.has_meta("mod_base_firing_speed"):
 		weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed"))
 		weapon.remove_meta("mod_base_firing_speed")
 
@@ -193,13 +211,16 @@ func _update_money_mod() -> void:
 	if !money_mod_enabled or !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
 	if Network.is_host:
 		_mod_grant_money(Network.steam_id, MOD_MONEY_AMOUNT)
-	elif _get_displayed_cash() < MOD_MONEY_AMOUNT and Time.get_ticks_msec() >= money_mod_next_request_ms:
-		money_mod_next_request_ms = Time.get_ticks_msec() + 1000
-		Network.send(1, self, "RPC_mod_request_money", [MOD_MONEY_AMOUNT])
+	else:
+		if _get_displayed_cash() < MOD_MONEY_AMOUNT:
+			_set_displayed_cash(MOD_MONEY_AMOUNT)
+		if Time.get_ticks_msec() >= money_mod_next_request_ms:
+			money_mod_next_request_ms = Time.get_ticks_msec() + 1000
+			Network.send(1, self, "RPC_mod_request_money", [])
 
-func RPC_mod_request_money(remote_id: int, amount: int) -> void:
+func RPC_mod_request_money(remote_id: int) -> void:
 	if !Network.is_host: return
-	_mod_grant_money(remote_id, amount)
+	_mod_grant_money(remote_id, MOD_MONEY_AMOUNT)
 
 func _mod_grant_money(player_id: int, amount: int) -> void:
 	if !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
@@ -218,6 +239,10 @@ func _get_displayed_cash() -> int:
 		if ch >= "0" and ch <= "9":
 			digits += ch
 	return int(digits) if digits != "" else 0
+
+func _set_displayed_cash(value: int) -> void:
+	if is_instance_valid(gamemode) and is_instance_valid(gamemode.cash_label):
+		gamemode.cash_label.text = str(value) + "Р"
 
 func _notification(what: int) -> void :
 	match what:
