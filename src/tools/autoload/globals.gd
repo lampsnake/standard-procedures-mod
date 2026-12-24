@@ -359,11 +359,16 @@ func _get_local_human() -> Human:
 
 func _get_humans_list() -> Array[Human]:
 	var out: Array[Human] = []
-	if !main or !is_instance_valid(main.world) or !is_instance_valid(gamemode): return out
-	for key in gamemode.player_stats.keys():
-		var h: Human = get_human_by_id(int(key))
-		if is_instance_valid(h) and !out.has(h):
-			out.append(h)
+	if !main or !is_instance_valid(main.world): return out
+	if is_instance_valid(main.world.human_spawner):
+		for spawned in main.world.human_spawner.spawned_objects:
+			if is_instance_valid(spawned.node) and spawned.node is Human and !out.has(spawned.node):
+				out.append(spawned.node)
+	if out.is_empty() and is_instance_valid(gamemode):
+		for key in gamemode.player_stats.keys():
+			var h: Human = get_human_by_id(int(key))
+			if is_instance_valid(h) and !out.has(h):
+				out.append(h)
 	return out
 
 func _is_enemy_human(local_human: Human, other: Human) -> bool:
@@ -384,23 +389,31 @@ func _update_aimbot() -> void:
 	var origin: Vector3 = local_human.eyespoint.global_position
 	var forward: Vector3 = -camera.global_transform.basis.z
 	var best: Human = null
-	var best_dot: float = 0.45
+	var best_angle: float = 999.0
 	for other in _get_humans_list():
 		if !_is_enemy_human(local_human, other): continue
 		var target_pos: Vector3 = other.head.global_position
-		if origin.distance_to(target_pos) > 250.0: continue
+		var dist: float = origin.distance_to(target_pos)
+		if dist > 250.0: continue
 		var dir: Vector3 = (target_pos - origin).normalized()
-		var dot: float = forward.dot(dir)
-		if dot > best_dot:
-			best_dot = dot
+		var angle: float = acos(clamp(forward.dot(dir), -1.0, 1.0))
+		if angle < best_angle:
+			best_angle = angle
 			best = other
 	if best == null: return
 	var aim_dir: Vector3 = (best.head.global_position - origin).normalized()
-	local_human.pivot.rotation.y = atan2(-aim_dir.x, -aim_dir.z)
-	local_human.pivot.rotation.x = clamp(asin(clamp(aim_dir.y, -1.0, 1.0)), deg_to_rad(-75.0), deg_to_rad(75.0))
-	local_human.pivot.global_rotation.z = 0.0
-	local_human.eyespoint.rotation.x = 0.0
-	local_human.eyespoint.rotation.y = 0.0
+	# Apply after human._process (deferred) so mouse input cannot overwrite the aim this frame.
+	call_deferred("_apply_aim_rotation", local_human, aim_dir)
+
+func _apply_aim_rotation(human: Human, aim_dir: Vector3) -> void:
+	if !aimbot_enabled or !is_instance_valid(human) or admin_menu_open: return
+	var yaw: float = atan2(-aim_dir.x, -aim_dir.z)
+	var pitch: float = clamp(asin(clamp(aim_dir.y, -1.0, 1.0)), deg_to_rad(-75.0), deg_to_rad(75.0))
+	human.pivot.rotation.y = yaw
+	human.pivot.rotation.x = pitch
+	human.pivot.global_rotation.z = 0.0
+	human.eyespoint.rotation.x = 0.0
+	human.eyespoint.rotation.y = 0.0
 
 func _update_esp() -> void:
 	if esp_layer == null:
@@ -440,6 +453,7 @@ func _update_esp() -> void:
 		var dist: float = local_human.eyespoint.global_position.distance_to(other.head.global_position)
 		label.text = "%s  %d%%  %dm" % [name_text, hp, int(dist)]
 		label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3) if enemy else Color(0.4, 0.85, 1.0))
+		label.reset_size()
 		var world_pos: Vector3 = other.head.global_position + Vector3(0.0, 0.28, 0.0)
 		if camera.is_position_behind(world_pos):
 			label.visible = false
@@ -449,7 +463,7 @@ func _update_esp() -> void:
 			label.visible = false
 			continue
 		label.visible = true
-		label.position = screen_pos + Vector2(10.0, -22.0)
+		label.position = screen_pos - Vector2(label.size.x * 0.5, label.size.y + 6.0)
 	for pid in esp_labels.keys():
 		if !alive_ids.has(pid):
 			var old: Label = esp_labels[pid]
