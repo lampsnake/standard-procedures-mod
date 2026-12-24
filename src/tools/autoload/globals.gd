@@ -17,6 +17,7 @@ var main: Main = null
 var gamemode: GamemodeManager = null
 var cheat_indicator: VBoxContainer = null
 var cheat_indicator_common: Label = null
+var cheat_indicator_hp: Label = null
 var cheat_indicator_money: Label = null
 var cheat_indicator_f7: Label = null
 var cheat_indicator_f8: Label = null
@@ -45,6 +46,8 @@ var speed_mod_enabled: bool = false
 var speed_mod_key_was_down: bool = false
 var fire_rate_mod_enabled: bool = false
 var fire_rate_mod_key_was_down: bool = false
+var hp_mod_enabled: bool = false
+var hp_mod_key_was_down: bool = false
 var money_mod_next_request_ms: int = 0
 var fire_rate_modified_weapons: Dictionary = {}
 
@@ -83,8 +86,15 @@ func _process(delta: float) -> void :
 		print("FireRateMod: ", "ON" if fire_rate_mod_enabled else "OFF")
 	fire_rate_mod_key_was_down = f10_down
 
+	var f5_down = Input.is_key_pressed(KEY_F5)
+	if f5_down and !hp_mod_key_was_down:
+		hp_mod_enabled = !hp_mod_enabled
+		print("HpMod: ", "ON" if hp_mod_enabled else "OFF")
+	hp_mod_key_was_down = f5_down
+
 	if infinite_ammo_enabled:
 		_refill_local_items()
+	_update_hp_mod()
 	_update_fire_rate_mod()
 	_update_money_mod()
 
@@ -110,12 +120,14 @@ func _update_cheat_indicator() -> void:
 		cheat_indicator.add_theme_constant_override("separation", 2)
 		layer.add_child(cheat_indicator)
 		cheat_indicator_common = _make_cheat_label("● ЧИТЫ", 16, 4)
+		cheat_indicator_hp = _make_cheat_label("● F5 - бесконечное HP", 14, 3)
 		cheat_indicator_money = _make_cheat_label("● F6 - деньги", 14, 3)
 		cheat_indicator_f7 = _make_cheat_label("● F7 - патроны", 14, 3)
 		cheat_indicator_f8 = _make_cheat_label("● F8 - прицел", 14, 3)
 		cheat_indicator_speed = _make_cheat_label("● F9 - бег x2", 14, 3)
 		cheat_indicator_fire_rate = _make_cheat_label("● F10 - темп x3", 14, 3)
 		cheat_indicator.add_child(cheat_indicator_common)
+		cheat_indicator.add_child(cheat_indicator_hp)
 		cheat_indicator.add_child(cheat_indicator_money)
 		cheat_indicator.add_child(cheat_indicator_f7)
 		cheat_indicator.add_child(cheat_indicator_f8)
@@ -124,8 +136,9 @@ func _update_cheat_indicator() -> void:
 	cheat_indicator.visible = is_instance_valid(gamemode) and gamemode.is_inside_tree() and !hud_hidden
 	var active_color: Color = Color(0.25, 1.0, 0.4)
 	var inactive_color: Color = Color(1.0, 0.25, 0.2)
-	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled
+	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled or hp_mod_enabled
 	cheat_indicator_common.add_theme_color_override("font_color", active_color if any_cheat else inactive_color)
+	cheat_indicator_hp.add_theme_color_override("font_color", active_color if hp_mod_enabled else inactive_color)
 	cheat_indicator_money.add_theme_color_override("font_color", active_color if money_mod_enabled else inactive_color)
 	cheat_indicator_f7.add_theme_color_override("font_color", active_color if infinite_ammo_enabled else inactive_color)
 	cheat_indicator_f8.add_theme_color_override("font_color", active_color if aim_mod_enabled else inactive_color)
@@ -165,6 +178,21 @@ func _refill_item(item: Item) -> void:
 	for attachment: Item in item.attachments:
 		if is_instance_valid(attachment):
 			_refill_item(attachment)
+
+func _update_hp_mod() -> void:
+	if !hp_mod_enabled or !main or !is_instance_valid(main.world): return
+	var human: Human = get_human_by_id(Network.steam_id)
+	if !is_instance_valid(human): return
+	if human.blood < 100.0: human.blood = 100.0
+	if human.consciousness < 1.0: human.consciousness = 1.0
+	for bone_node in human.bones.get_children():
+		if !(bone_node is HumanBone): continue
+		var bone: HumanBone = bone_node
+		if bone.bleeding: bone.bleeding = false
+		if bone.fire_duration > 0.0: bone.fire_duration = 0.0
+		if bone.skin_health < 1.0: bone.skin_health = 1.0
+		if bone.bone_health < 1.0: bone.bone_health = 1.0
+		bone.total_health = 1.0
 
 func _update_fire_rate_mod() -> void:
 	var held_weapons: Array[Weapon] = []
