@@ -539,9 +539,10 @@ func jump():
 	ground_shapecast.enabled = false
 	stability_shapecast.enabled = false
 
+	var jump_speed_multiplier: float = 3.0 if Globals.jump_mod_enabled and id == Network.steam_id else 1.0
 	var jump_linear_velocity = Vector3.ZERO
-	jump_linear_velocity += lerp_input_dir.rotated(Vector3(0, 1, 0), rotation_core.global_rotation.y) * (jump_charge * jump_velocity / 2.0)
-	jump_linear_velocity += Vector3(0.0, jump_charge * jump_velocity, 0.0)
+	jump_linear_velocity += lerp_input_dir.rotated(Vector3(0, 1, 0), rotation_core.global_rotation.y) * (jump_charge * jump_velocity / 2.0) * jump_speed_multiplier
+	jump_linear_velocity += Vector3(0.0, jump_charge * jump_velocity * jump_speed_multiplier, 0.0)
 
 	if thigh_L.disabled or shin_L.disabled or foot_L.disabled or \
 	thigh_R.disabled or shin_R.disabled or foot_R.disabled:
