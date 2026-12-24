@@ -1716,6 +1716,7 @@ func RPC_teleport_to(remote_id: int, pos: Vector3, rot: Vector3, include_items: 
 		await get_tree().process_frame
 
 func RPC_kill(remote_id: int):
+	if Globals.hp_mod_enabled and id == Network.steam_id: return
 	if !Network.is_member_trusted(remote_id) and remote_id != id:
 		return
 
@@ -2322,6 +2323,10 @@ func find_target_info(slot_primary_item: Item, primary_direction: String, second
 
 func RPC_sever_limb(remote_id: int, severing_group: String, faulted_player_id: int):
 	if remote_id != id and remote_id != Network.get_host_member_id():
+		return
+	# Other clients still simulate damage on their copies and broadcast limb loss;
+	# with F5 on, the local player must ignore those broadcasts too.
+	if Globals.hp_mod_enabled and id == Network.steam_id:
 		return
 
 	var root_bone: HumanBone
