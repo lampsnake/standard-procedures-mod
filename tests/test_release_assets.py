@@ -3,6 +3,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,8 +25,10 @@ OVERLAY_ZIP = "overlay.zip"
 MANIFEST = "manifest.json"
 LAUNCHER = "SPModLauncher.exe"
 ASSETS = (MANIFEST, OVERLAY_ZIP, PCK, LAUNCHER)
-VERSION = "1.0.0"
-OVERLAY_COUNT = 7
+EXPECTED_OVERLAY = sorted(
+    p.relative_to(ROOT / "src").with_suffix(".gdc").as_posix()
+    for p in (ROOT / "src").rglob("*.gd")
+)
 
 PCK_ORIG = "Standard_Procedures.pck.orig"
 STATE = "spmod_state.json"
@@ -61,9 +64,11 @@ def check_manifest():
     for name in ASSETS:
         assert (RELEASE / name).is_file(), "missing release/{}; run tools\\release.ps1".format(name)
 
-    manifest = json.loads((RELEASE / MANIFEST).read_text(encoding="utf-8-sig"))
+    raw_manifest = (RELEASE / MANIFEST).read_bytes()
+    assert not raw_manifest.startswith(b"\xef\xbb\xbf"), "manifest.json must be UTF-8 without BOM"
+    manifest = json.loads(raw_manifest.decode("utf-8"))
     assert set(manifest) == {"version", "notes", "base", "pck", "overlay", "full"}, sorted(manifest)
-    assert manifest["version"] == VERSION, manifest["version"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"]), manifest["version"]
     assert isinstance(manifest["notes"], str), manifest["notes"]
 
     pck = RELEASE / PCK
@@ -88,7 +93,7 @@ def check_manifest():
     files = overlay["files"]
     assert isinstance(files, list) and files, files
     assert files == sorted(files), "overlay.files not sorted"
-    assert len(files) == OVERLAY_COUNT, files
+    assert files == EXPECTED_OVERLAY, (files, EXPECTED_OVERLAY)
     for name in files:
         assert name == name.replace("\\", "/") and not name.startswith("/"), name
         assert name not in (".", "..") and ".." not in name.split("/"), name
@@ -128,7 +133,7 @@ def check_update(manifest, pck_sha):
             timeout=900,
         )
         assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
-        assert "UPDATE_OK mode=delta version={}".format(VERSION) in result.stdout, result.stdout
+        assert "UPDATE_OK mode=delta version={}".format(manifest["version"]) in result.stdout, result.stdout
         assert sha256_file(game / PCK) == pck_sha
         state = json.loads((game / STATE).read_text(encoding="utf-8-sig"))
         assert state["version"] == manifest["version"], state
@@ -141,7 +146,7 @@ def check_update(manifest, pck_sha):
 def main():
     manifest, pck_sha = check_manifest()
     check_update(manifest, pck_sha)
-    print("OK: release assets consistent, v{} installs from release/ (pck sha256 {})".format(VERSION, pck_sha))
+    print("OK: release assets consistent, v{} installs from release/ (pck sha256 {})".format(manifest["version"], pck_sha))
     return 0
 
 

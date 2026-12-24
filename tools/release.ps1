@@ -18,7 +18,7 @@ $assetExe = Join-Path $release 'SPModLauncher.exe'
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be X.Y.Z, got: $Version" }
 if (-not (Test-Path -LiteralPath $BasePck -PathType Leaf)) { throw "Base PCK not found: $BasePck" }
-if (-not $SkipPublish -and [string]::IsNullOrWhiteSpace($Notes)) { throw 'Notes are required for a GitHub release' }
+if (-not $SkipPublish -and -not $SkipGit -and [string]::IsNullOrWhiteSpace($Notes)) { throw 'Notes are required for a GitHub release' }
 if (-not $SkipGit -and (& git -C $root rev-parse -q --verify "refs/tags/v$Version" 2>$null)) {
     throw "Tag v$Version already exists"
 }
@@ -103,9 +103,11 @@ if (-not $SkipGit) {
     if ($LASTEXITCODE -ne 0) { throw 'git push tag failed' }
 }
 
-if (-not $SkipPublish) {
+if (-not $SkipPublish -and -not $SkipGit) {
+    $notesPath = Join-Path $release 'notes.txt'
+    [IO.File]::WriteAllText($notesPath, $Notes, (New-Object Text.UTF8Encoding($false)))
     & gh release create "v$Version" $manifestPath $overlayZip $pck $assetExe `
-        --repo lampsnake/standard-procedures-mod --title "v$Version" --notes $Notes --latest
+        --repo lampsnake/standard-procedures-mod --title "v$Version" --notes-file $notesPath --latest
     if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 }
 
