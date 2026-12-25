@@ -2571,7 +2571,7 @@ func _on_vitality_tick_timer_timeout() -> void :
 		if is_vip:
 			blood += 0.08
 		for bone: HumanBone in bones.get_children():
-			bone.RPC_heal(Network.steam_id, HumanBone.HEALTYPE.PASSIVE)
+			bone.heal(HumanBone.HEALTYPE.PASSIVE)
 
 	if bleeding:
 		if randf_range(0.0, 1.0) < bleeders * 0.05:

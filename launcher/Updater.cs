@@ -156,9 +156,12 @@ namespace SPMod
 
             string expectedSha = manifest.Pck.Sha256;
             Report(progress, 5, "Версия " + manifest.Version);
-            if (File.Exists(pck) && HashEquals(Sha256(pck), expectedSha))
+            string currentSha = File.Exists(pck) ? Sha256(pck) : null;
+            string[] state = ReadState(Path.Combine(gameDir, StateName));
+            bool sameVersion = state != null && state[0] == manifest.Version;
+            if (File.Exists(pck) && ((sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, expectedSha)))
             {
-                WriteState(Path.Combine(gameDir, StateName), manifest.Version, expectedSha);
+                WriteState(Path.Combine(gameDir, StateName), manifest.Version, currentSha);
                 UpdateResult current = new UpdateResult();
                 current.Mode = "none";
                 current.Version = manifest.Version;
@@ -171,7 +174,10 @@ namespace SPMod
                 throw new UpdateException("Закройте игру Standard Procedures (Standard_Procedures.exe) и повторите обновление.");
             ValidateGameDir(gameDir);
 
-            string basePck = FindBase(pck, manifest, progress);
+            // Rebase the overlay onto whatever game PCK is installed now: the mod does not
+            // depend on a specific game version, so a game update never downgrades it.
+            string orig = pck + OrigSuffix;
+            string basePck = File.Exists(pck) ? pck : (File.Exists(orig) ? orig : null);
             string newPck = pck + ".new";
             string tempDir = Path.Combine(Path.GetTempPath(), "spmod_update_" + Guid.NewGuid().ToString("N"));
             try
@@ -213,12 +219,24 @@ namespace SPMod
                 {
                     throw new UpdateException("Не удалось удалить старые моды: " + Describe(ex));
                 }
+                // Keep a pristine copy of the current game PCK for rollback/uninstall.
+                // After a game update (installed PCK changed since our last state) it replaces the stale backup.
+                if (mode == "delta" && File.Exists(pck) && (!File.Exists(orig) || (state != null && !HashEquals(state[1], currentSha))))
+                {
+                    try
+                    {
+                        File.Copy(pck, orig, true);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
                 Report(progress, 96, "Установка...");
                 if (File.Exists(pck))
                     File.Replace(newPck, pck, null);
                 else
                     File.Move(newPck, pck);
-                WriteState(Path.Combine(gameDir, StateName), manifest.Version, expectedSha);
+                WriteState(Path.Combine(gameDir, StateName), manifest.Version, Sha256(pck));
 
                 UpdateResult result = new UpdateResult();
                 result.Updated = true;
@@ -298,18 +316,22 @@ namespace SPMod
             return ex.Message;
         }
 
-        private static string FindBase(string pck, Manifest manifest, Action<int, string> progress)
+        private static string[] ReadState(string path)
         {
-            if (manifest.Base == null)
+            if (!File.Exists(path))
                 return null;
-            string orig = pck + OrigSuffix;
-            if (File.Exists(orig) && HashEquals(Sha256(orig), manifest.Base.Sha256))
-                return orig;
-            if (!File.Exists(pck) || !HashEquals(Sha256(pck), manifest.Base.Sha256))
-                return null;
-            Report(progress, 8, "Сохранение оригинального PCK...");
-            File.Copy(pck, orig, true);
-            return orig;
+            try
+            {
+                Dictionary<string, object> data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
+                object version;
+                object sha;
+                if (data != null && data.TryGetValue("version", out version) && data.TryGetValue("pck_sha256", out sha) && version != null && sha != null)
+                    return new string[] { version.ToString(), sha.ToString() };
+            }
+            catch (Exception)
+            {
+            }
+            return null;
         }
 
         private static void ApplyDelta(string basePck, Manifest manifest, string tempDir, string outPck, Action<int, string> progress)
@@ -322,8 +344,10 @@ namespace SPMod
             ExtractOverlay(zip, overlayDir, manifest.OverlayFiles);
             Report(progress, 70, "Сборка PCK...");
             Pck.Pack(basePck, overlayDir, outPck);
-            if (!HashEquals(Sha256(outPck), manifest.Pck.Sha256))
-                throw new UpdateException("SHA-256 собранного PCK не совпал с манифестом");
+            // The output hash depends on the user's game PCK version, so it cannot be
+            // compared with manifest.pck.sha256; a non-empty output is enough here.
+            if (!File.Exists(outPck) || new FileInfo(outPck).Length == 0)
+                throw new UpdateException("Собранный PCK пуст");
         }
 
         private static void ExtractOverlay(string zipPath, string destDir, string[] allowed)

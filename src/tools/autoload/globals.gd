@@ -4,9 +4,12 @@ const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
 const MOVE_SPEED_MOD_MULTIPLIER: float = 2.0
 const FIRE_RATE_MOD_DIVISOR: float = 3.0
+const MELEE_FORCE_MULTIPLIER: float = 10.0
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
+
+var suspicious_members: Dictionary[int, int] = {}
 
 var ping: int = 0
 var frame: int = 0
@@ -27,6 +30,7 @@ var cheat_indicator_f8: Label = null
 var cheat_indicator_speed: Label = null
 var cheat_indicator_fire_rate: Label = null
 var cheat_indicator_jump: Label = null
+var cheat_indicator_melee: Label = null
 var esp_layer: CanvasLayer = null
 var esp_labels: Dictionary = {}
 var admin_menu_layer: CanvasLayer = null
@@ -63,6 +67,8 @@ var aimbot_enabled: bool = false
 var aimbot_key_was_down: bool = false
 var jump_mod_enabled: bool = false
 var jump_mod_key_was_down: bool = false
+var melee_mod_enabled: bool = false
+var melee_mod_key_was_down: bool = false
 var admin_menu_open: bool = false
 var admin_menu_key_was_down: bool = false
 var admin_f11_was_down: bool = false
@@ -128,6 +134,12 @@ func _process(delta: float) -> void :
 		jump_mod_enabled = !jump_mod_enabled
 		print("JumpMod: ", "ON" if jump_mod_enabled else "OFF")
 	jump_mod_key_was_down = home_down
+
+	var end_down = Input.is_key_pressed(KEY_END)
+	if end_down and !melee_mod_key_was_down:
+		melee_mod_enabled = !melee_mod_enabled
+		print("MeleeMod: ", "ON" if melee_mod_enabled else "OFF")
+	melee_mod_key_was_down = end_down
 
 	var f4_down = Input.is_key_pressed(KEY_F4)
 	if f4_down and !admin_menu_key_was_down:
@@ -196,6 +208,7 @@ func _update_cheat_indicator() -> void:
 		cheat_indicator_speed = _make_cheat_label("● F9 - бег x2", 14, 3)
 		cheat_indicator_fire_rate = _make_cheat_label("● F10 - темп x3", 14, 3)
 		cheat_indicator_jump = _make_cheat_label("● Home - прыжок x3", 14, 3)
+		cheat_indicator_melee = _make_cheat_label("● End - удар x10", 14, 3)
 		cheat_indicator.add_child(cheat_indicator_common)
 		cheat_indicator.add_child(cheat_indicator_esp)
 		cheat_indicator.add_child(cheat_indicator_aimbot)
@@ -207,10 +220,11 @@ func _update_cheat_indicator() -> void:
 		cheat_indicator.add_child(cheat_indicator_speed)
 		cheat_indicator.add_child(cheat_indicator_fire_rate)
 		cheat_indicator.add_child(cheat_indicator_jump)
+		cheat_indicator.add_child(cheat_indicator_melee)
 	cheat_indicator.visible = is_instance_valid(gamemode) and gamemode.is_inside_tree() and !hud_hidden
 	var active_color: Color = Color(0.25, 1.0, 0.4)
 	var inactive_color: Color = Color(1.0, 0.25, 0.2)
-	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled or hp_mod_enabled or esp_enabled or aimbot_enabled or jump_mod_enabled or admin_menu_open
+	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled or hp_mod_enabled or esp_enabled or aimbot_enabled or jump_mod_enabled or melee_mod_enabled or admin_menu_open
 	cheat_indicator_common.add_theme_color_override("font_color", active_color if any_cheat else inactive_color)
 	cheat_indicator_esp.add_theme_color_override("font_color", active_color if esp_enabled else inactive_color)
 	cheat_indicator_aimbot.add_theme_color_override("font_color", active_color if aimbot_enabled else inactive_color)
@@ -222,6 +236,7 @@ func _update_cheat_indicator() -> void:
 	cheat_indicator_speed.add_theme_color_override("font_color", active_color if speed_mod_enabled else inactive_color)
 	cheat_indicator_fire_rate.add_theme_color_override("font_color", active_color if fire_rate_mod_enabled else inactive_color)
 	cheat_indicator_jump.add_theme_color_override("font_color", active_color if jump_mod_enabled else inactive_color)
+	cheat_indicator_melee.add_theme_color_override("font_color", active_color if melee_mod_enabled else inactive_color)
 
 func _make_cheat_label(text_value: String, font_size: int, outline_size: int) -> Label:
 	var label: Label = Label.new()
@@ -312,6 +327,9 @@ func _restore_firing_speed(weapon: Weapon) -> void:
 
 func get_move_speed_multiplier(player_id: int) -> float:
 	return MOVE_SPEED_MOD_MULTIPLIER if speed_mod_enabled and player_id == Network.steam_id else 1.0
+
+func get_melee_force_multiplier() -> float:
+	return MELEE_FORCE_MULTIPLIER if melee_mod_enabled else 1.0
 
 func _update_money_mod() -> void:
 	if !money_mod_enabled or !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
@@ -1015,6 +1033,19 @@ var banned_words: Array[String] = [
 	"nigg3r", 
 	"n1gg3r", 
 	"niggr", 
+	"n igger", 
+	"ni gger", 
+	"nig ger", 
+	"nigg er", 
+	"nigge r"
+]
+
+var replacement_messages: Array[String] = [
+	"I've been having a bad day but you all brought it around!", 
+	"Can you all add me after this game? I loved playing with you guys!", 
+	"I've had such an amazing time with you all. I'll cherish this day forever!", 
+	"I hope you all have an amazing rest of your day!", 
+	"I think we're all gonna become fast friends!"
 ]
 
 func spawn_level(level_idx: int, gamemode_idx: int, gamemode_settings: Dictionary):
@@ -1262,7 +1293,7 @@ func spawn_local_effect(effect_id: String, position: Vector3, normal: Vector3 = 
 func RPC_request_spawn_effect(remote_id: int, effect_id: String, position: Vector3, normal: Vector3 = Vector3.FORWARD, parent_path: NodePath = NodePath(""), causal_node_path: NodePath = NodePath("")):
 	if !Network.is_host:
 		return
-	if remote_id != Network.steam_id and client_blacklisted_effects.has(remote_id):
+	if remote_id != Network.steam_id and client_blacklisted_effects.has(effect_id):
 		push_warning("Non-host (%s) is trying to spawn blacklisted effect: %s" % [remote_id, effect_id])
 		return
 	if !is_causal_node_valid_alone(remote_id, causal_node_path, position):
@@ -1685,6 +1716,21 @@ func send_chat_message(message: String):
 		else:
 			Network.send(player.id, player.comms_center, "RPC_receive_chat_message", [message])
 
+func cleanse_message(message: String) -> String:
+	var cleanse: bool = false
+	for word: String in banned_words:
+		if message.containsn(word):
+			cleanse = true
+			break
+
+	if message.length() > 120:
+		message = message.left(120)
+
+	if cleanse:
+		return replacement_messages.pick_random()
+	else:
+		return message
+
 func log_action(id: int, action_type: ACTION_TYPE, amount: int):
 	if logged_actions.has(id):
 		if logged_actions[id].has(action_type):
@@ -1878,3 +1924,18 @@ func is_causal_node_valid_alone(remote_id: int, causal_node_path: NodePath, comp
 		return false
 
 	return true
+
+func add_suspicion(remote_id: int):
+	if !Network.is_host:
+		return
+	if remote_id == Network.steam_id:
+		return
+
+	push_warning("%s has done a suspicious action." % remote_id)
+
+	if suspicious_members.has(remote_id):
+		suspicious_members[remote_id] += 1
+		if suspicious_members[remote_id] >= 8:
+			Network.send(0, Network, "RPC_autoban", [remote_id])
+	else:
+		suspicious_members[remote_id] = 1

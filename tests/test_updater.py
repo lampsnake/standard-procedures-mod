@@ -131,6 +131,11 @@ def build_release():
     base_sha = sha256_file(BASE)
     pck_sha = sha256_file(full)
 
+    # Simulates a different game version: same PCK layout, different content/hash.
+    alt = bytearray(BASE.read_bytes())
+    alt[200] ^= 0xFF
+    (RELEASE / "alt_base.pck").write_bytes(bytes(alt))
+
     def manifest(overlay_name="overlay.zip", full_name=PCK, notes="Заметки релиза."):
         overlay_path = RELEASE / overlay_name
         # A missing asset keeps a dummy hash: that URL must never be fetched.
@@ -198,6 +203,29 @@ def main():
         assert "UP_TO_DATE version=1.0.0" in r.stdout, r.stdout
         assert REQUESTS[before:] == ["/manifest_badfull.json"], REQUESTS[before:]
         installed = d / PCK
+
+        # 4b. Game updated to another PCK version (same mod version): overlay rebases onto the
+        # new game PCK, no full download, and the stale .orig backup is refreshed.
+        alt_base = RELEASE / "alt_base.pck"
+        alt_sha = sha256_file(alt_base)
+        d15 = case("4b_game_update_rebase")
+        shutil.copyfile(alt_base, d15 / PCK)
+        shutil.copyfile(BASE, d15 / PCK_ORIG)
+        (d15 / STATE).write_text(json.dumps({"version": "1.0.0", "pck_sha256": pck_sha}), encoding="utf-8")
+        before = len(REQUESTS)
+        r = run_update(d15, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=delta version=1.0.0" in r.stdout, r.stdout
+        rebased_sha = sha256_file(d15 / PCK)
+        assert rebased_sha not in (pck_sha, alt_sha)
+        assert sha256_file(d15 / PCK_ORIG) == alt_sha
+        assert read_state(d15)["pck_sha256"] == rebased_sha
+        assert "/missing.pck" not in REQUESTS[before:], REQUESTS[before:]
+        before = len(REQUESTS)
+        r = run_update(d15, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0 and "UP_TO_DATE version=1.0.0" in r.stdout, (r.returncode, r.stdout, r.stderr)
+        assert REQUESTS[before:] == ["/manifest_badfull.json"], REQUESTS[before:]
+        shutil.rmtree(d15)
 
         # 2. No .pck.orig, installed .pck is the pristine base -> .pck.orig created, delta.
         d2 = case("2_installed_is_base")

@@ -74,7 +74,10 @@ func _on_hold_primary_action(main_arm: Arm, off_arm: Arm) -> void :
 
 	Network.send(0, self, "RPC_primary_action_sequence", [bullets_left == max_bullets, false])
 
-func RPC_primary_action_sequence(_remote_id: int, spawn_casing: bool, is_empty: bool):
+func RPC_primary_action_sequence(remote_id: int, spawn_casing: bool, is_empty: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	if is_empty:
 		weapon_empty.play_dynamic()
 		return
@@ -111,7 +114,10 @@ func _on_do_secondary_action(main_arm: Arm, off_arm: Arm):
 	if off_arm.queue_sequence_start():
 		Network.send(0, self, "RPC_secondary_action_sequence", [off_arm.get_path(), magazine.get_path()])
 
-func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazine_path: String):
+func RPC_secondary_action_sequence(remote_id: int, off_arm_path: String, magazine_path: String):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	var off_arm = get_node_or_null(off_arm_path)
 
 	if !off_arm: return
@@ -145,7 +151,10 @@ func _on_mount_item(main_arm: Arm, off_arm: Arm):
 		Network.send(0, self, "RPC_toggle_cover", [off_arm.get_path(), !is_cover_raised])
 
 
-func RPC_toggle_cover(_remote_id: int, off_arm_path: String, value: bool):
+func RPC_toggle_cover(remote_id: int, off_arm_path: String, value: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	var off_arm = get_node_or_null(off_arm_path)
 
 	if !off_arm: return
@@ -153,7 +162,7 @@ func RPC_toggle_cover(_remote_id: int, off_arm_path: String, value: bool):
 	is_cover_raised = value
 	if !is_cover_raised and find_attachment("magazine"):
 
-		RPC_toggle_locked_in(0, true)
+		RPC_toggle_locked_in(remote_id, true)
 
 	var cover_callback = func():
 		var cover_tween = create_tween()
@@ -175,5 +184,8 @@ func RPC_toggle_cover(_remote_id: int, off_arm_path: String, value: bool):
 		holding_aim_offset = saved_offset
 		can_toggle_cover = true)
 
-func RPC_toggle_locked_in(_remote_id: int, value: bool):
+func RPC_toggle_locked_in(remote_id: int, value: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	is_locked_in = value
