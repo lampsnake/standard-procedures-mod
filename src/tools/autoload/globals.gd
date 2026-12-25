@@ -344,6 +344,8 @@ func _mod_host_is_modded() -> bool:
 		mod_host_checked_id = host_id
 		mod_host_checked_lobby = Network.lobby_id
 		mod_host_id = 0
+		pending_admin_action_target = 0
+		pending_admin_action_name = ""
 		Network.send(host_id, self, "RPC_mod_hello", [])
 	return mod_host_id == host_id
 

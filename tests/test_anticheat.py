@@ -12,6 +12,8 @@ AREA = (ROOT / "src" / "tools" / "areas" / "damage_area.gd").read_text(encoding=
 # on the host counts. Custom mod RPCs may only be sent after the host confirms it has the mod.
 assert "func _mod_host_is_modded() -> bool:" in GLOBALS
 assert 'Network.send(host_id, self, "RPC_mod_hello", [])' in GLOBALS
+hostmod = GLOBALS[GLOBALS.index("func _mod_host_is_modded("):GLOBALS.index("func RPC_mod_hello(")]
+assert 'pending_admin_action_name = ""' in hostmod
 assert "func RPC_mod_hello(remote_id: int) -> void:" in GLOBALS
 assert 'Network.send(remote_id, self, "RPC_mod_host_present", [])' in GLOBALS
 assert "func RPC_mod_host_present(remote_id: int) -> void:" in GLOBALS
