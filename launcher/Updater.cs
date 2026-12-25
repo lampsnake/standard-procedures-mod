@@ -178,6 +178,10 @@ namespace SPMod
             // depend on a specific game version, so a game update never downgrades it.
             string orig = pck + OrigSuffix;
             string basePck = File.Exists(pck) ? pck : (File.Exists(orig) ? orig : null);
+            // If our mod is currently installed (state matches the installed PCK), build from
+            // the clean .orig so files dropped from the overlay in a new mod version disappear.
+            if (state != null && currentSha != null && HashEquals(state[1], currentSha) && File.Exists(orig))
+                basePck = orig;
             string newPck = pck + ".new";
             string tempDir = Path.Combine(Path.GetTempPath(), "spmod_update_" + Guid.NewGuid().ToString("N"));
             try
