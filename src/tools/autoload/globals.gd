@@ -5,6 +5,7 @@ const MOD_MONEY_AMOUNT: int = 999999
 const MOVE_SPEED_MOD_MULTIPLIER: float = 2.0
 const FIRE_RATE_MOD_DIVISOR: float = 3.0
 const MELEE_FORCE_MULTIPLIER: float = 10.0
+const MELEE_DAMAGE_MULTIPLIER: float = 1.0
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
@@ -335,6 +336,9 @@ func get_move_speed_multiplier(player_id: int) -> float:
 
 func get_melee_force_multiplier() -> float:
 	return MELEE_FORCE_MULTIPLIER if melee_mod_enabled else 1.0
+
+func get_melee_damage_multiplier() -> float:
+	return MELEE_DAMAGE_MULTIPLIER if melee_mod_enabled else 1.0
 
 func _mod_host_is_modded() -> bool:
 	if Network.is_host: return true

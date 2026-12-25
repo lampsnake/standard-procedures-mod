@@ -39,7 +39,7 @@ assert "Globals.remove_object(self)" not in AREA
 assert "queue_free()" in AREA[AREA.index("func _on_destroy_timer_timeout"):]
 # Hand bone as causal node lets remote clients accept the damage/impulse from a non-host.
 assert "var causal_path: NodePath = owner_body.get_path() if owner_body else NodePath(\"\")" in AREA
-assert "RPC_take_damage\", [player_damage * force_multiplier, HumanBone.DAMAGETYPE.BRUISE, owner_player.get_path(), 2, causal_path]" in AREA
+assert "RPC_take_damage\", [player_damage * damage_multiplier, HumanBone.DAMAGETYPE.BRUISE, owner_player.get_path(), 2, causal_path]" in AREA
 assert "RPC_remote_apply_impulse\", [owner_body.linear_velocity * 16.0 * force_multiplier, body.global_position - owner_body.global_position, causal_path]" in AREA
 assert "RPC_remote_apply_impulse\", [owner_body.linear_velocity * 4.0 * force_multiplier, body.global_position - owner_body.global_position, causal_path]" in AREA
 print("OK anticheat-safe mod RPCs")

@@ -106,10 +106,11 @@ func hurtcast_body_entered(body: Node3D, impact_position: Vector3, impact_normal
 	if !owner_human: return
 
 	var force_multiplier: float = Globals.get_melee_force_multiplier()
+	var damage_multiplier: float = Globals.get_melee_damage_multiplier()
 	var do_bounceback: bool = false
 	if body is HumanBone:
 		if body.human != owner_human:
-			var final_damage = damage * linear_velocity.length() * force_multiplier
+			var final_damage = damage * linear_velocity.length() * damage_multiplier
 			var faulted_player: Player = null
 			if anchor_master.human.player:
 				faulted_player = anchor_master.human.player
@@ -145,10 +146,10 @@ func hurtcast_body_entered(body: Node3D, impact_position: Vector3, impact_normal
 				anchor.apply_impulse( - linear_velocity * bounceback, impact_position - body.global_position)
 		Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * knockback * force_multiplier, impact_position - body.global_position, self.get_path()])
 		if body.can_take_bullet_damage or body.can_take_environmental_damage:
-			var achievement_damage: int = clamp(roundi(damage * linear_velocity.length() * force_multiplier), 0, body.health)
+			var achievement_damage: int = clamp(roundi(damage * linear_velocity.length() * damage_multiplier), 0, body.health)
 			if achievement_damage > 0:
 				Globals.progress_achievement("anti_object_task_force", "object_damage", achievement_damage)
-			Network.send(0, body, "RPC_take_damage", [damage * linear_velocity.length() * force_multiplier, impact_position, impact_normal])
+			Network.send(0, body, "RPC_take_damage", [damage * linear_velocity.length() * damage_multiplier, impact_position, impact_normal])
 
 		var parent_path = ""
 		if body.shoot_effect_parented:
