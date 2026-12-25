@@ -581,7 +581,10 @@ func start_bash_action():
 		bash_timer.start()
 		bash_cooldown_timer.start()
 
-		var damage_area: DamageArea = Globals.spawn_object("damage_area")
+		# Local-only damage area: spawning it through the object spawner from a non-host
+		# made the 1.0.8 host count "no permission" suspicion for spawn, effect and removal.
+		var damage_area: DamageArea = Globals.get_object("damage_area").instantiate()
+		Globals.main.world.object_spawner.add_child(damage_area)
 		damage_area.owner_player = player
 		damage_area.owner_body = bashing_arm.hand
 		damage_area.exempt_bodies = bones.get_children()
