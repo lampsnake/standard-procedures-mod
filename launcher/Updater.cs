@@ -128,6 +128,33 @@ namespace SPMod
         public const string BackupSuffix = ".modbak";
         public const string OrigSuffix = ".orig";
 
+        // Read-only update check for the GUI: fetches the manifest and reports whether
+        // the installed mod is current, without downloading or replacing anything.
+        public static UpdateResult Check(string gameDir, string manifestUrl)
+        {
+            if (string.IsNullOrEmpty(gameDir))
+                throw new ArgumentNullException("gameDir");
+            gameDir = Path.GetFullPath(gameDir);
+            string pck = Path.Combine(gameDir, PckName);
+            Manifest manifest = Manifest.Load(manifestUrl);
+            string currentSha = File.Exists(pck) ? Sha256(pck) : null;
+            string[] state = ReadState(Path.Combine(gameDir, StateName));
+            bool sameVersion = state != null && state[0] == manifest.Version;
+            bool upToDate = File.Exists(pck) && ((sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, manifest.Pck.Sha256));
+            UpdateResult result = new UpdateResult();
+            result.Version = manifest.Version;
+            result.Notes = manifest.Notes ?? "";
+            result.Updated = false;
+            result.Mode = upToDate ? "none" : "available";
+            if (upToDate)
+                result.Message = "Установлена последняя версия " + manifest.Version;
+            else if (state != null)
+                result.Message = "Установлено: " + state[0] + ". Доступно: " + manifest.Version;
+            else
+                result.Message = "Доступно обновление: " + manifest.Version;
+            return result;
+        }
+
         public static UpdateResult Run(string gameDir, string manifestUrl, Action<int, string> progress, Func<bool> gameRunning, bool allowLaunchExisting)
         {
             if (string.IsNullOrEmpty(gameDir))
