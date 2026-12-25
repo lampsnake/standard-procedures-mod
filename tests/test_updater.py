@@ -136,6 +136,18 @@ def build_release():
     alt[200] ^= 0xFF
     (RELEASE / "alt_base.pck").write_bytes(bytes(alt))
 
+    # Simulates an older mod version whose overlay changed an extra game script.
+    old_overlay = WORK / "old_overlay"
+    shutil.copytree(OVERLAY, old_overlay)
+    (old_overlay / "human" / "arm_manager.gdc").write_bytes(b"old mod bytes")
+    old_mod = RELEASE / "old_mod.pck"
+    r = subprocess.run(
+        [str(EXE), "--pack", str(BASE), str(old_overlay), str(old_mod)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert r.returncode == 0, r.stderr.decode(errors="replace")
+
     def manifest(overlay_name="overlay.zip", full_name=PCK, notes="Заметки релиза."):
         overlay_path = RELEASE / overlay_name
         # A missing asset keeps a dummy hash: that URL must never be fetched.
@@ -226,6 +238,22 @@ def main():
         assert r.returncode == 0 and "UP_TO_DATE version=1.0.0" in r.stdout, (r.returncode, r.stdout, r.stderr)
         assert REQUESTS[before:] == ["/manifest_badfull.json"], REQUESTS[before:]
         shutil.rmtree(d15)
+
+        # 4c. Mod update drops an obsolete overlay file: our mod is installed (state matches),
+        # so the update is built from the clean .orig and the removed change disappears.
+        old_mod = RELEASE / "old_mod.pck"
+        old_sha = sha256_file(old_mod)
+        d16 = case("4c_mod_update_drops_old_overlay_file")
+        shutil.copyfile(old_mod, d16 / PCK)
+        shutil.copyfile(BASE, d16 / PCK_ORIG)
+        (d16 / STATE).write_text(json.dumps({"version": "0.9.0", "pck_sha256": old_sha}), encoding="utf-8")
+        r = run_update(d16, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UPDATE_OK mode=delta version=1.0.0" in r.stdout, r.stdout
+        assert sha256_file(d16 / PCK) == pck_sha, "obsolete overlay change survived the update"
+        assert sha256_file(d16 / PCK_ORIG) == base_sha
+        assert read_state(d16)["pck_sha256"] == pck_sha
+        shutil.rmtree(d16)
 
         # 2. No .pck.orig, installed .pck is the pristine base -> .pck.orig created, delta.
         d2 = case("2_installed_is_base")
