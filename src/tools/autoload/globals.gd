@@ -74,6 +74,11 @@ var admin_menu_key_was_down: bool = false
 var admin_f11_was_down: bool = false
 var admin_f12_was_down: bool = false
 var money_mod_next_request_ms: int = 0
+var mod_host_id: int = 0
+var mod_host_checked_id: int = 0
+var mod_host_checked_lobby: int = 0
+var pending_admin_action_target: int = 0
+var pending_admin_action_name: String = ""
 var fire_rate_modified_weapons: Dictionary = {}
 
 func _process(delta: float) -> void :
@@ -331,6 +336,28 @@ func get_move_speed_multiplier(player_id: int) -> float:
 func get_melee_force_multiplier() -> float:
 	return MELEE_FORCE_MULTIPLIER if melee_mod_enabled else 1.0
 
+func _mod_host_is_modded() -> bool:
+	if Network.is_host: return true
+	var host_id: int = Network.get_host_member_id()
+	if host_id == 0: return false
+	if host_id != mod_host_checked_id or Network.lobby_id != mod_host_checked_lobby:
+		mod_host_checked_id = host_id
+		mod_host_checked_lobby = Network.lobby_id
+		mod_host_id = 0
+		Network.send(host_id, self, "RPC_mod_hello", [])
+	return mod_host_id == host_id
+
+func RPC_mod_hello(remote_id: int) -> void:
+	if !Network.is_host: return
+	Network.send(remote_id, self, "RPC_mod_host_present", [])
+
+func RPC_mod_host_present(remote_id: int) -> void:
+	if !Network.is_member_host(remote_id): return
+	mod_host_id = remote_id
+	if pending_admin_action_name != "":
+		Network.send(1, self, "RPC_mod_admin_action", [pending_admin_action_target, pending_admin_action_name])
+		pending_admin_action_name = ""
+
 func _update_money_mod() -> void:
 	if !money_mod_enabled or !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
 	if Network.is_host:
@@ -338,7 +365,7 @@ func _update_money_mod() -> void:
 	else:
 		if _get_displayed_cash() < MOD_MONEY_AMOUNT:
 			_set_displayed_cash(MOD_MONEY_AMOUNT)
-		if Time.get_ticks_msec() >= money_mod_next_request_ms:
+		if _mod_host_is_modded() and Time.get_ticks_msec() >= money_mod_next_request_ms:
 			money_mod_next_request_ms = Time.get_ticks_msec() + 1000
 			Network.send(1, self, "RPC_mod_request_money", [])
 
@@ -570,8 +597,11 @@ func _admin_hotkey(action: String) -> void:
 func _admin_request_action(target_id: int, action: String) -> void:
 	if Network.is_host:
 		_host_admin_action(Network.steam_id, target_id, action)
-	else:
+	elif _mod_host_is_modded():
 		Network.send(1, self, "RPC_mod_admin_action", [target_id, action])
+	else:
+		pending_admin_action_target = target_id
+		pending_admin_action_name = action
 
 func RPC_mod_admin_action(remote_id: int, target_id: int, action: String) -> void:
 	if !Network.is_host: return
