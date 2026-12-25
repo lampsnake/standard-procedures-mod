@@ -1,6 +1,8 @@
 extends Node3D
 class_name Leg
 
+const OBJECT_KICK_MULTIPLIER: float = 10.0
+
 @onready var human: Human = $".."
 
 @export var other_leg: Leg
@@ -153,7 +155,7 @@ func kick_process(delta):
 		var human_damage = 1.0 * damage_multiplier
 		var env_damage = 8.0 * damage_multiplier
 		var human_knockback = 20.0
-		var env_knockback = 1.0 * force_multiplier
+		var env_knockback = OBJECT_KICK_MULTIPLIER
 
 		if body is HumanBone:
 			var faulted_player: Player = null
@@ -178,7 +180,7 @@ func kick_process(delta):
 		elif body is PhysicsObject:
 			if body.id == "door_body":
 				Network.send(0, body.get_node("break_sfx"), "RPC_play_networked")
-				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * 30.0 * force_multiplier, impact_position - body.global_position, foot.get_path()])
+				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * 30.0 * OBJECT_KICK_MULTIPLIER, impact_position - body.global_position, foot.get_path()])
 			if body.pushable:
 				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * env_knockback * body.mass, impact_position - body.global_position, foot.get_path()])
 			else:
