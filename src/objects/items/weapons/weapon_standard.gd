@@ -48,7 +48,10 @@ func _on_hold_primary_action(main_arm: Arm, off_arm: Arm) -> void :
 	if automatic:
 		Network.send(0, self, "RPC_primary_action_sequence", [bullets_left == max_bullets, false])
 
-func RPC_primary_action_sequence(_remote_id: int, spawn_casing: bool, is_empty: bool):
+func RPC_primary_action_sequence(remote_id: int, spawn_casing: bool, is_empty: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	if is_empty:
 		weapon_empty.play_dynamic()
 		return
@@ -76,7 +79,10 @@ func _on_do_secondary_action(main_arm: Arm, off_arm: Arm):
 	if off_arm.queue_sequence_start():
 		Network.send(0, self, "RPC_secondary_action_sequence", [off_arm.get_path(), magazine.get_path()])
 
-func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazine_path: String):
+func RPC_secondary_action_sequence(remote_id: int, off_arm_path: String, magazine_path: String):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	var off_arm: Arm = get_node_or_null(off_arm_path)
 
 	if !off_arm: return

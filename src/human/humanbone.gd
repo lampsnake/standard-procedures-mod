@@ -208,7 +208,7 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 					if level.gamemode.other_settings.has("Reputation") and level.gamemode.other_settings["Reputation"] and level.gamemode.bandit_scenario_id != "h_desperation":
 						level.gamemode.profit_logger.log_damaged_innocent(human.id, faulted_human.team)
 
-func RPC_heal(remote_id: int, type: = HumanBone.HEALTYPE.PASSIVE, faulted_player_path: String = ""):
+func heal(type: = HumanBone.HEALTYPE.PASSIVE, faulted_player_path: String = ""):
 	if !human: return
 
 	var faulted_player: Player = get_node_or_null(faulted_player_path)

@@ -95,7 +95,10 @@ func _on_hold_primary_action(main_arm: Arm, off_arm: Arm) -> void :
 	if automatic:
 		Network.send(0, self, "RPC_primary_action_sequence", [bullets_left == max_bullets, false])
 
-func RPC_primary_action_sequence(_remote_id: int, spawn_casing: bool, is_empty: bool):
+func RPC_primary_action_sequence(remote_id: int, spawn_casing: bool, is_empty: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	if is_empty:
 		weapon_empty.play_dynamic()
 		return
@@ -114,12 +117,15 @@ func RPC_primary_action_sequence(_remote_id: int, spawn_casing: bool, is_empty: 
 	self.chamber_round(magazine, firing_speed)
 
 func RPC_launcher_action_sequence(remote_id: int, is_empty: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	if is_empty:
 		weapon_empty.play_dynamic()
 		return
 
 	launcher_loaded = false
-	RPC_set_launcher_ammo_visibility(Network.steam_id, false)
+	RPC_set_launcher_ammo_visibility(remote_id, false)
 	launcher_ammo_mesh.visible = false
 
 	shoot_launcher_round()
@@ -134,7 +140,10 @@ func _on_do_secondary_action(main_arm: Arm, off_arm: Arm):
 	if off_arm.queue_sequence_start():
 		Network.send(0, self, "RPC_secondary_action_sequence", [off_arm.get_path(), magazine.get_path()])
 
-func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazine_path: String):
+func RPC_secondary_action_sequence(remote_id: int, off_arm_path: String, magazine_path: String):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	var off_arm: Arm = get_node_or_null(off_arm_path)
 
 	if !off_arm: return
@@ -187,7 +196,7 @@ func RPC_remove_ammo(remote_id: int, object_path: NodePath):
 	if !Network.is_host:
 		return
 
-	if !Network.get_authority(self) == remote_id:
+	if Network.get_authority(self) != remote_id:
 		return
 
 	var object = get_node_or_null(object_path)
@@ -196,4 +205,7 @@ func RPC_remove_ammo(remote_id: int, object_path: NodePath):
 			Globals.remove_object(object)
 
 func RPC_set_launcher_ammo_visibility(remote_id: int, value: bool):
+	if Network.get_authority(self) != remote_id:
+		return
+
 	launcher_ammo_mesh.visible = value
