@@ -40,13 +40,14 @@ assert "var force_multiplier: float = Globals.get_melee_force_multiplier()" in L
 assert "var damage_multiplier: float = Globals.get_melee_damage_multiplier()" in LEG
 assert "var human_damage = 1.0 * damage_multiplier" in LEG
 assert "var env_damage = 8.0 * damage_multiplier" in LEG
-assert "var env_knockback = 1.0 * force_multiplier" in LEG
+assert "const OBJECT_KICK_MULTIPLIER: float = 10.0" in LEG
+assert "var env_knockback = OBJECT_KICK_MULTIPLIER" in LEG
 assert "linear_velocity * 0.1 * force_multiplier" in LEG
 assert "linear_velocity * 12.0 * force_multiplier" in LEG
 assert "linear_velocity * 8.0 * force_multiplier" in LEG
-assert "linear_velocity * 30.0 * force_multiplier" in LEG
+assert "linear_velocity * 30.0 * OBJECT_KICK_MULTIPLIER" in LEG
 kick = LEG[LEG.index("func kick_process("):]
-assert kick.count("force_multiplier") >= 6
+assert kick.count("force_multiplier") >= 4
 
 # Unarmed punch (DamageArea spawned by Human.start_bash_action): knockback x10, damage vanilla.
 assert "var force_multiplier: float = Globals.get_melee_force_multiplier()" in DAMAGE_AREA
