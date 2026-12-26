@@ -33,7 +33,7 @@ func _on_body_entered(body: Node3D) -> void :
 	if !Network.is_authority(self): return
 	if !hit_bodies.has(body) and hit_bodies.size() < max_unique_targets and !exempt_bodies.has(body):
 		hit_bodies.append(body)
-		var force_multiplier: float = Globals.get_melee_force_multiplier()
+		var force_multiplier: float = Globals.get_melee_force_multiplier(owner_player.id, "punch") if is_instance_valid(owner_player) else 1.0
 		var damage_multiplier: float = Globals.get_melee_damage_multiplier()
 		var causal_path: NodePath = owner_body.get_path() if owner_body else NodePath("")
 

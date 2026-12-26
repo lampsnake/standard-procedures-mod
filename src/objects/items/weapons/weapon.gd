@@ -25,7 +25,11 @@ class_name Weapon
 @export var bullet_damage_multiplier: float = 1.0
 @export var bullet_spread: float = 0.2
 @export var recoil: float = 15.0
-@export var firing_speed: float = 0.1
+@export var firing_speed: float = 0.1:
+	get:
+		if Globals.fire_rate_mod_enabled and _mod_local_weapon():
+			return firing_speed / Globals.mod_values.fire_rate
+		return firing_speed
 @export var chambering_speed: float = 0.4
 @export var mag_insert_speed: float = 0.4
 @export var bullets_per_shot: int = 1
@@ -116,10 +120,13 @@ func cycle_round(magazine: Item):
 	can_chamber_round = true
 
 func has_infinite_ammo() -> bool:
-	return Globals.infinite_ammo_enabled and anchor_master is Arm and anchor_master.human.id == Network.steam_id
+	return Globals.infinite_ammo_enabled and _mod_local_weapon()
+
+func _mod_local_weapon() -> bool:
+	return anchor_master is Arm and is_instance_valid(anchor_master.human) and Globals.mod_local_player(anchor_master.human.id) and Network.is_authority(self)
 
 func use_center_aim(human: Human) -> bool:
-	return Globals.aim_mod_enabled and Network.is_authority(self) and is_instance_valid(human.player) and human.player.camera.current
+	return Globals.aim_mod_enabled and _mod_local_weapon() and anchor_master.human == human and is_instance_valid(human.player) and human.player.camera.current
 
 func center_aim_point(human: Human) -> Vector3:
 	var camera: Camera3D = human.player.camera

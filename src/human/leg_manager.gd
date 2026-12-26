@@ -1,8 +1,6 @@
 extends Node3D
 class_name Leg
 
-const OBJECT_KICK_MULTIPLIER: float = 10.0
-
 @onready var human: Human = $".."
 
 @export var other_leg: Leg
@@ -149,13 +147,12 @@ func kick_process(delta):
 		var body = kick_shapecast.get_collider(0)
 		var impact_position = kick_shapecast.get_collision_point(0)
 		var impact_normal = kick_shapecast.get_collision_normal(0)
-		var force_multiplier: float = Globals.get_melee_force_multiplier()
+		var force_multiplier: float = Globals.get_melee_force_multiplier(human.id, "kick_human")
 		var damage_multiplier: float = Globals.get_melee_damage_multiplier()
 		var linear_velocity = foot.linear_velocity + Vector3(0.0, 3.0, 0.0)
 		var human_damage = 1.0 * damage_multiplier
 		var env_damage = 8.0 * damage_multiplier
-		var human_knockback = 20.0
-		var env_knockback = OBJECT_KICK_MULTIPLIER
+		var env_knockback = Globals.get_melee_force_multiplier(human.id, "kick_object")
 
 		if body is HumanBone:
 			var faulted_player: Player = null
@@ -180,7 +177,7 @@ func kick_process(delta):
 		elif body is PhysicsObject:
 			if body.id == "door_body":
 				Network.send(0, body.get_node("break_sfx"), "RPC_play_networked")
-				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * 30.0 * OBJECT_KICK_MULTIPLIER, impact_position - body.global_position, foot.get_path()])
+				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * 30.0 * env_knockback, impact_position - body.global_position, foot.get_path()])
 			if body.pushable:
 				Network.send(0, body, "RPC_remote_apply_impulse", [linear_velocity * env_knockback * body.mass, impact_position - body.global_position, foot.get_path()])
 			else:

@@ -105,7 +105,7 @@ func hurtcast_body_entered(body: Node3D, impact_position: Vector3, impact_normal
 		owner_human = anchor_master.human
 	if !owner_human: return
 
-	var force_multiplier: float = Globals.get_melee_force_multiplier()
+	var force_multiplier: float = Globals.get_melee_force_multiplier(owner_human.id, "melee")
 	var damage_multiplier: float = Globals.get_melee_damage_multiplier()
 	var do_bounceback: bool = false
 	if body is HumanBone:

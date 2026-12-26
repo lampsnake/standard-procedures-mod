@@ -2,10 +2,6 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const MOVE_SPEED_MOD_MULTIPLIER: float = 2.0
-const FIRE_RATE_MOD_DIVISOR: float = 3.0
-const MELEE_FORCE_MULTIPLIER: float = 10.0
-const MELEE_DAMAGE_MULTIPLIER: float = 1.0
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
@@ -19,19 +15,6 @@ var time: float = 0.0
 var physics_time: float = 0.0
 var main: Main = null
 var gamemode: GamemodeManager = null
-var cheat_indicator: VBoxContainer = null
-var cheat_indicator_common: Label = null
-var cheat_indicator_esp: Label = null
-var cheat_indicator_aimbot: Label = null
-var cheat_indicator_admin: Label = null
-var cheat_indicator_hp: Label = null
-var cheat_indicator_money: Label = null
-var cheat_indicator_f7: Label = null
-var cheat_indicator_f8: Label = null
-var cheat_indicator_speed: Label = null
-var cheat_indicator_fire_rate: Label = null
-var cheat_indicator_jump: Label = null
-var cheat_indicator_melee: Label = null
 var esp_layer: CanvasLayer = null
 var esp_labels: Dictionary = {}
 var admin_menu_layer: CanvasLayer = null
@@ -51,198 +34,571 @@ var listening_body: Node3D = null
 var buffering_timer: Timer = null
 var additional_client_permissions: bool = false
 var aim_mod_enabled: bool = false
-var aim_mod_key_was_down: bool = false
 var infinite_ammo_enabled: bool = false
-var infinite_ammo_key_was_down: bool = false
 var money_mod_enabled: bool = false
-var money_mod_key_was_down: bool = false
 var speed_mod_enabled: bool = false
-var speed_mod_key_was_down: bool = false
 var fire_rate_mod_enabled: bool = false
-var fire_rate_mod_key_was_down: bool = false
 var hp_mod_enabled: bool = false
-var hp_mod_key_was_down: bool = false
 var esp_enabled: bool = false
-var esp_key_was_down: bool = false
 var aimbot_enabled: bool = false
-var aimbot_key_was_down: bool = false
 var jump_mod_enabled: bool = false
-var jump_mod_key_was_down: bool = false
 var melee_mod_enabled: bool = false
-var melee_mod_key_was_down: bool = false
 var admin_menu_open: bool = false
-var admin_menu_key_was_down: bool = false
-var admin_f11_was_down: bool = false
-var admin_f12_was_down: bool = false
-var money_mod_next_request_ms: int = 0
-var mod_host_id: int = 0
-var mod_host_checked_id: int = 0
-var mod_host_checked_lobby: int = 0
-var pending_admin_action_target: int = 0
-var pending_admin_action_name: String = ""
-var fire_rate_modified_weapons: Dictionary = {}
+
+const MOD_KEYS = {
+	"esp_enabled": KEY_F1, "aimbot_enabled": KEY_F3, "hp_mod_enabled": KEY_F5,
+	"money_mod_enabled": KEY_F6, "infinite_ammo_enabled": KEY_F7, "aim_mod_enabled": KEY_F8,
+	"fire_rate_mod_enabled": KEY_F10, "jump_mod_enabled": KEY_HOME, "melee_mod_enabled": KEY_END,
+	"speed_mod_enabled": KEY_NONE,
+}
+const MOD_TITLES = {
+	"speed_mod_enabled": "Скорость", "jump_mod_enabled": "Прыжок", "hp_mod_enabled": "Здоровье",
+	"money_mod_enabled": "Деньги", "aim_mod_enabled": "Точность", "infinite_ammo_enabled": "Патроны",
+	"fire_rate_mod_enabled": "Темп", "melee_mod_enabled": "Импульс", "esp_enabled": "ESP",
+	"aimbot_enabled": "Автоприцел", "observer_enabled": "Силуэты",
+	"speed": "Скорость ×", "jump": "Прыжок ×", "protection": "Защита, %",
+	"regen_delay": "Задержка, с", "regen_rate": "Регенерация, HP/с", "fire_rate": "Темп ×",
+	"melee": "Оружие ×", "punch": "Кулаки ×", "kick_human": "Пинок по людям ×",
+	"kick_object": "Пинок по предметам ×", "head": "Направление головы", "pose": "Поза",
+	"distance": "Дальность, м", "opacity": "Непрозрачность, %", "size": "Шрифт HUD",
+	"color": "Цвет HUD", "alpha": "Непрозрачность HUD, %", "notices": "Уведомления",
+	"fps": "FPS", "velocity": "Скорость движения", "version": "Версия игры", "latency": "Пинг",
+}
+const MOD_TABS = {
+	"Избранное": [],
+	"Игрок": ["speed_mod_enabled", "speed", "jump_mod_enabled", "jump", "hp_mod_enabled", "protection", "regen_delay", "regen_rate", "money_mod_enabled"],
+	"Оружие": ["aim_mod_enabled", "infinite_ammo_enabled", "fire_rate_mod_enabled", "fire_rate", "aimbot_enabled"],
+	"Физика": ["melee_mod_enabled", "melee", "punch", "kick_human", "kick_object"],
+	"Наблюдение": ["esp_enabled", "observer_enabled", "head", "pose", "distance", "opacity"],
+	"HUD": ["size", "color", "alpha", "notices", "fps", "velocity", "version", "latency"],
+}
+const MOD_DEFAULTS = {
+	"speed": 2.0, "jump": 3.0, "protection": 30.0, "regen_delay": 5.0, "regen_rate": 5.0,
+	"fire_rate": 3.0, "melee": 10.0, "punch": 10.0, "kick_human": 10.0, "kick_object": 10.0,
+	"head": false, "pose": false, "distance": 100.0, "opacity": 50.0,
+	"size": 15.0, "color": 0.0, "alpha": 100.0, "notices": true,
+	"fps": false, "velocity": false, "version": false, "latency": false,
+}
+const MOD_LIMITS = {
+	"speed": [1, 3, 0.1], "jump": [1, 3, 0.1], "protection": [0, 90, 1],
+	"regen_delay": [0, 30, 0.5], "regen_rate": [1, 50, 1], "fire_rate": [1, 3, 0.1],
+	"melee": [1, 20, 1], "punch": [1, 20, 1], "kick_human": [1, 20, 1], "kick_object": [1, 20, 1],
+	"distance": [5, 250, 5], "opacity": [5, 95, 5], "size": [11, 26, 1],
+	"color": [0, 3, 1], "alpha": [20, 100, 5],
+}
+const MOD_COLORS = [Color.WHITE, Color.AQUAMARINE, Color.GOLD, Color.SKY_BLUE]
+enum HPMode { NORMAL, IMMORTAL, PROTECTION, REGEN }
+const HP_NAMES = ["Обычный", "Бессмертие", "Защита", "Регенерация"]
+var hp_mode: int = HPMode.NORMAL
+var observer_enabled := false
+var observer_available := false
+var observer_canvas: Node2D
+var mod_values := MOD_DEFAULTS.duplicate()
+var mod_keys := MOD_KEYS.duplicate()
+var mod_favorites: Array = []
+var mod_slot := 1
+var mod_lobby := -1
+var mod_game_id := 0
+var mod_host := false
+var mod_menu_open := false
+var mod_closed_frame := -2
+var mod_mouse_mode := Input.MOUSE_MODE_VISIBLE
+var mod_actions := {}
+var rebinding := ""
+var mod_layer: CanvasLayer
+var mod_rows: VBoxContainer
+var mod_tabs: TabBar
+var mod_slot_button: Button
+var mod_status: Label
+var mod_hud: Label
+var mod_notice := ""
+var mod_notice_until := 0
+var mod_refresh := 0
+
+func mod_session_active() -> bool:
+	return Network.is_host and mod_host and Network.lobby_id == mod_lobby and is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id
+
+func _reset_mod_rules() -> void:
+	for id in MOD_KEYS:
+		set(id, false)
+	hp_mode = HPMode.NORMAL
+	observer_enabled = false
+	observer_available = false
+	if observer_canvas: observer_canvas.hide()
+	if admin_menu_open: _close_admin_menu()
+	mod_notice = ""
+	mod_refresh = 0
+
+func _sync_mod_session() -> void:
+	var game_id: int = gamemode.get_instance_id() if is_instance_valid(gamemode) and gamemode.is_inside_tree() else 0
+	var host: bool = Network.is_host and game_id != 0
+	if mod_lobby == Network.lobby_id and mod_host == host and mod_game_id == game_id:
+		_sync_observer()
+		return
+	_reset_mod_rules()
+	mod_lobby = Network.lobby_id
+	mod_game_id = game_id
+	mod_host = host
+	if mod_menu_open:
+		mod_mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_set_mod_menu(false)
+
+func _observer_camera() -> Camera3D:
+	if !mod_session_active() or mod_lobby <= 0 or Network.steam_id <= 0 or Network.lobby_host_id != Network.steam_id: return null
+	var stats = gamemode.player_stats.get(Network.steam_id)
+	if !(stats is Dictionary) or !(stats.get("team") is int) or stats.team != GamemodeManager.TEAM.SPECTATOR: return null
+	if !is_instance_valid(main) or !is_instance_valid(main.world): return null
+	if !is_instance_valid(main.world.player_spawner) or !is_instance_valid(main.world.human_spawner): return null
+	if gamemode.is_queued_for_deletion() or !main.world.is_inside_tree() or main.world.is_queued_for_deletion(): return null
+	var player = null
+	for entry in main.world.player_spawner.spawned_objects:
+		if !is_instance_valid(entry.node): return null
+		if entry.node.id != Network.steam_id: continue
+		if player != null: return null
+		player = entry.node
+	if !is_instance_valid(player) or !player.is_inside_tree() or player.is_queued_for_deletion(): return null
+	var nav = player.avatar
+	if !is_instance_valid(nav) or !(nav is SecurityCameraNavigator) or nav.player != player: return null
+	if player.get_meta("authority", 0) != Network.steam_id or nav.get_meta("authority", 0) != Network.steam_id: return null
+	if !nav.is_inside_tree() or nav.is_queued_for_deletion(): return null
+	var source = nav.current_security_camera
+	if !is_instance_valid(source) or !source.is_inside_tree() or source.is_queued_for_deletion(): return null
+	if !is_instance_valid(player.camera) or player.camera != get_viewport().get_camera_3d() or player.camera.is_queued_for_deletion(): return null
+	for spawned in main.world.human_spawner.spawned_objects:
+		if !is_instance_valid(spawned.node) or !(spawned.node is Human): return null
+		if spawned.node.alive and (spawned.node.id == Network.steam_id or spawned.node.player == player): return null
+	return player.camera
+
+func _sync_observer() -> void:
+	if !observer_enabled and !mod_menu_open: return
+	var available := _observer_camera() != null
+	if !available and observer_enabled:
+		observer_enabled = false
+		mod_notice = ""
+		mod_refresh = 0
+	if available != observer_available:
+		observer_available = available
+		if mod_menu_open: _refresh_mod_rows()
+	if !observer_enabled or hud_hidden:
+		if observer_canvas: observer_canvas.hide()
+		return
+	if !observer_canvas:
+		var layer := CanvasLayer.new()
+		layer.layer = 126
+		add_child(layer)
+		observer_canvas = Node2D.new()
+		layer.add_child(observer_canvas)
+		observer_canvas.draw.connect(_draw_observer)
+	observer_canvas.modulate.a = mod_values.opacity / 100.0
+	observer_canvas.show()
+	observer_canvas.queue_redraw()
+
+func _observer_lines(cam: Camera3D, human: Human) -> Array:
+	if !human.alive or human.id == Network.steam_id or !human.is_inside_tree(): return []
+	if !is_instance_valid(human.head) or !is_instance_valid(human.hips) or !is_instance_valid(human.shoulders): return []
+	var pos: Vector3 = human.head.global_position
+	if cam.global_position.distance_to(pos) > mod_values.distance or !cam.is_position_in_frustum(pos): return []
+	if cam.is_position_behind(human.hips.global_position) or cam.is_position_behind(human.shoulders.global_position): return []
+	var head_pos := cam.unproject_position(pos)
+	var neck := cam.unproject_position(human.shoulders.global_position)
+	var hips := cam.unproject_position(human.hips.global_position)
+	var width := clampf(neck.distance_to(hips) * 0.55, 2.0, 100.0)
+	var lines := [[head_pos, head_pos, width * 0.46], [neck, hips, width]]
+	for chain in [["shoulders", "upper_arm_L", "forearm_L", "hand_L"], ["shoulders", "upper_arm_R", "forearm_R", "hand_R"],
+			["hips", "thigh_L", "shin_L", "foot_L"], ["hips", "thigh_R", "shin_R", "foot_R"]]:
+		var start: Vector2 = neck if chain[0] == "shoulders" else hips
+		for i in range(1, chain.size()):
+			var bone = human.get(chain[i])
+			if !is_instance_valid(bone) or cam.is_position_behind(bone.global_position): break
+			var end := cam.unproject_position(bone.global_position)
+			lines.append([start, end, width * 0.38])
+			start = end
+	if mod_values.pose:
+		for i in range(1, lines.size()):
+			lines.append([lines[i][0], lines[i][1], 1.5, Color.WHITE])
+	if mod_values.head:
+		var tip: Vector3 = pos + human.head.global_basis.z * 0.6
+		if !cam.is_position_behind(tip): lines.append([head_pos, cam.unproject_position(tip), 2.0, Color.GOLD])
+	return lines
+
+func _draw_observer() -> void:
+	if !observer_enabled or hud_hidden: return
+	var cam := _observer_camera()
+	if !cam: return
+	for human in _get_humans_list():
+		var lines := _observer_lines(cam, human)
+		if lines.is_empty(): continue
+		observer_canvas.draw_circle(lines[0][0], lines[0][2], Color.SKY_BLUE)
+		for i in range(1, lines.size()):
+			var line: Array = lines[i]
+			observer_canvas.draw_line(line[0], line[1], line[3] if line.size() > 3 else Color.SKY_BLUE, line[2])
+
+func _mod_message(text: String) -> void:
+	mod_notice = text
+	mod_notice_until = Time.get_ticks_msec() + 2200
+	mod_refresh = 0
+	if mod_menu_open: mod_status.text = text
+
+func _valid_mod_key(id: String, code: int, keys: Dictionary) -> bool:
+	if code == KEY_NONE: return true
+	if code in [KEY_F9, KEY_ESCAPE, KEY_BACKSPACE, KEY_F4, KEY_F11, KEY_F12, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]: return false
+	if code < 0 or code > KEY_CODE_MASK or OS.get_keycode_string(code).is_empty(): return false
+	for other in keys:
+		if other != id and keys[other] == code: return false
+	for action in InputMap.get_actions():
+		# These built-in navigation shortcuts only apply in focused UI controls.
+		if code == MOD_KEYS.get(id):
+			if code == KEY_F3 and action in ["ui_find_next", "ui_find_previous"]: continue
+			if code == KEY_F5 and action == "ui_filedialog_refresh": continue
+			if code in [KEY_HOME, KEY_END] and (action in ["ui_home", "ui_end"] or action.begins_with("ui_text_caret_")): continue
+		var events: Array = mod_actions[action] if action in mod_actions else InputMap.action_get_events(action)
+		for event in events:
+			if event is InputEventKey and (event.keycode == code or event.physical_keycode == code): return false
+	return true
+
+func _input(event: InputEvent) -> void:
+	if !(event is InputEventKey) or !event.pressed or event.echo: return
+	var code: int = event.keycode
+	if code == KEY_F9 or (mod_menu_open and code == KEY_ESCAPE):
+		get_viewport().set_input_as_handled()
+		var opening := !mod_menu_open
+		_sync_mod_session()
+		if opening != mod_menu_open: _set_mod_menu(opening)
+		return
+	if mod_menu_open:
+		if rebinding != "":
+			get_viewport().set_input_as_handled()
+			if code == KEY_BACKSPACE:
+				mod_keys[rebinding] = KEY_NONE
+				_mod_message("Назначение снято")
+			elif code != KEY_NONE and _valid_mod_key(rebinding, code, mod_keys):
+				mod_keys[rebinding] = code
+				_mod_message("Клавиша назначена")
+			else:
+				_mod_message("Клавиша занята или недоступна")
+			_refresh_mod_rows()
+		return
+	if !mod_session_active() or code == KEY_NONE: return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit: return
+	if focus and code in [KEY_HOME, KEY_END, KEY_F3, KEY_F5]: return
+	match code:
+		KEY_F4:
+			if admin_menu_open: _close_admin_menu()
+			else: _open_admin_menu()
+		KEY_F11:
+			if !admin_menu_open: _admin_hotkey("explode" if event.shift_pressed else ("teleport" if event.ctrl_pressed else "kill"))
+		KEY_F12:
+			if !admin_menu_open: _admin_hotkey("ragdoll" if event.shift_pressed else "cuffs")
+		_:
+			var id = mod_keys.find_key(code)
+			if id != null: _toggle_mod(id)
+
+func _toggle_mod(id: String) -> void:
+	if id in ["observer_enabled", "head", "pose"] and !_observer_camera(): return
+	if id in MOD_DEFAULTS:
+		mod_values[id] = !mod_values[id]
+		mod_refresh = 0
+		return
+	if !mod_session_active(): return
+	if id == "hp_mod_enabled":
+		hp_mode = (hp_mode + 1) % HP_NAMES.size() if mod_menu_open else (HPMode.IMMORTAL if hp_mode == HPMode.NORMAL else HPMode.NORMAL)
+		hp_mod_enabled = hp_mode == HPMode.IMMORTAL
+		_mod_message(HP_NAMES[hp_mode])
+	else:
+		set(id, !get(id))
+		if id == "observer_enabled": _sync_observer()
+		_mod_message(MOD_TITLES[id] + (" включено" if get(id) else " выключено"))
+	if mod_menu_open: _refresh_mod_rows()
+
+func _profile_path() -> String:
+	return "user://f9_%d.cfg" % mod_slot
+
+func _save_profile() -> void:
+	var conflicts := PackedStringArray()
+	for id in MOD_KEYS:
+		if !_valid_mod_key(id, mod_keys[id], mod_keys):
+			conflicts.append(OS.get_keycode_string(mod_keys[id]))
+	if !conflicts.is_empty():
+		_mod_message("Заняты: %s • переназначьте или снимите через Backspace" % ", ".join(conflicts))
+		return
+	var config := ConfigFile.new()
+	config.set_value("profile", "values", mod_values)
+	config.set_value("profile", "favorites", mod_favorites)
+	config.set_value("profile", "keys", mod_keys)
+	_mod_message("Профиль сохранён" if config.save(_profile_path()) == OK else "Ошибка записи")
+
+func _load_profile() -> void:
+	var config := ConfigFile.new()
+	if config.load(_profile_path()) != OK:
+		_mod_message("Профиль отсутствует или повреждён")
+		return
+	var values = config.get_value("profile", "values", {})
+	var keys = config.get_value("profile", "keys", {})
+	var favorites = config.get_value("profile", "favorites", [])
+	if !_valid_profile(values, keys, favorites):
+		_mod_message("Некорректный профиль")
+		return
+	_reset_mod_rules()
+	mod_values = values
+	mod_keys = keys
+	mod_favorites = favorites
+	_refresh_mod_rows()
+	_mod_message("Профиль загружен • усиления выключены")
+
+func _valid_profile(values, keys, favorites) -> bool:
+	if !(values is Dictionary and keys is Dictionary and favorites is Array): return false
+	if values.size() != MOD_DEFAULTS.size() or keys.size() != MOD_KEYS.size(): return false
+	for id in MOD_KEYS:
+		if !(keys.get(id) is int) or !_valid_mod_key(id, keys[id], keys): return false
+	for id in MOD_DEFAULTS:
+		if typeof(values.get(id)) != typeof(MOD_DEFAULTS[id]): return false
+		if id in MOD_LIMITS:
+			var limits: Array = MOD_LIMITS[id]
+			var n: float = values[id]
+			if !is_finite(n) or n < limits[0] or n > limits[1] or !is_equal_approx(n, snappedf(n, limits[2])): return false
+	if favorites.size() > MOD_TITLES.size(): return false
+	for id in favorites:
+		if !(id is String) or !MOD_TITLES.has(id) or favorites.count(id) != 1: return false
+	return true
+
+func _reset_profile() -> void:
+	_reset_mod_rules()
+	mod_values = MOD_DEFAULTS.duplicate()
+	mod_keys = MOD_KEYS.duplicate()
+	mod_favorites.clear()
+	_refresh_mod_rows()
+	_mod_message("Исходные настройки")
+
+func _set_mod_menu(open: bool) -> void:
+	mod_menu_open = open
+	rebinding = ""
+	if open:
+		if admin_menu_open: _close_admin_menu()
+		mod_mouse_mode = Input.mouse_mode
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		# Keep held bindings live so their real key-up reaches Input without a synthetic release.
+		for action in InputMap.get_actions():
+			if action.begins_with("ui_") or Input.is_action_pressed(action): continue
+			mod_actions[action] = InputMap.action_get_events(action)
+			InputMap.action_erase_events(action)
+		if !mod_layer: _build_mod_menu()
+		_refresh_mod_rows()
+		mod_status.text = "F9 / Esc • закрыть" if mod_session_active() else "Правила доступны ведущему в игре"
+	else:
+		mod_closed_frame = Engine.get_physics_frames()
+		for action in mod_actions:
+			if InputMap.has_action(action):
+				for event in mod_actions[action]: InputMap.action_add_event(action, event)
+		mod_actions.clear()
+		Input.mouse_mode = mod_mouse_mode
+	mod_layer.visible = open
+
+func _mod_button(parent: Control, title: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func _build_mod_menu() -> void:
+	mod_layer = CanvasLayer.new()
+	mod_layer.layer = 130
+	add_child(mod_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.45)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	mod_layer.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	shade.add_child(panel)
+	panel.set_anchor_and_offset(SIDE_LEFT, 0.5, -320)
+	panel.set_anchor_and_offset(SIDE_RIGHT, 0.5, 320)
+	panel.set_anchor_and_offset(SIDE_TOP, 0.15, 0)
+	panel.set_anchor_and_offset(SIDE_BOTTOM, 0.85, 0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("14202c")
+	style.set_content_margin_all(14)
+	style.set_corner_radius_all(8)
+	panel.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var toolbar := HBoxContainer.new()
+	box.add_child(toolbar)
+	mod_slot_button = _mod_button(toolbar, "Профиль 1", _next_profile)
+	_mod_button(toolbar, "Сохранить", _save_profile)
+	_mod_button(toolbar, "Загрузить", _load_profile)
+	_mod_button(toolbar, "Сброс", _reset_profile)
+	_mod_button(toolbar, "Закрыть", _set_mod_menu.bind(false))
+	mod_tabs = TabBar.new()
+	box.add_child(mod_tabs)
+	for title in MOD_TABS: mod_tabs.add_tab(title)
+	mod_tabs.current_tab = 1
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	mod_rows = VBoxContainer.new()
+	mod_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(mod_rows)
+	mod_status = _make_cheat_label("", 14, 2)
+	box.add_child(mod_status)
+	mod_tabs.tab_changed.connect(func(_index): scroll.scroll_vertical = 0; _refresh_mod_rows())
+
+func _next_profile() -> void:
+	mod_slot = mod_slot % 3 + 1
+	mod_slot_button.text = "Профиль %d" % mod_slot
+	_mod_message("Выберите «Загрузить» или «Сохранить»")
+
+func _favorite_mod(id: String) -> void:
+	if id in mod_favorites: mod_favorites.erase(id)
+	else: mod_favorites.append(id)
+	_refresh_mod_rows()
+
+func _bind_mod(id: String) -> void:
+	rebinding = id
+	_mod_message("Нажмите клавишу • Backspace — снять • " + MOD_TITLES[id])
+
+func _mod_slider(value: float, id: String, label: Label) -> void:
+	if id in ["distance", "opacity"] and !_observer_camera(): return
+	mod_values[id] = value
+	label.text = str(value)
+	mod_refresh = 0
+
+func _refresh_mod_rows() -> void:
+	observer_available = _observer_camera() != null
+	rebinding = ""
+	for child in mod_rows.get_children():
+		mod_rows.remove_child(child)
+		child.queue_free()
+	var ids: Array = mod_favorites if mod_tabs.current_tab == 0 else MOD_TABS[mod_tabs.get_tab_title(mod_tabs.current_tab)]
+	if ids.is_empty(): mod_rows.add_child(_make_cheat_label("Нажмите ☆ рядом с настройкой", 16, 2))
+	for id in ids:
+		var row := HBoxContainer.new()
+		mod_rows.add_child(row)
+		_mod_button(row, "★" if id in mod_favorites else "☆", _favorite_mod.bind(id))
+		var title := _make_cheat_label(MOD_TITLES[id], 16, 2)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		if id in MOD_LIMITS:
+			var slider := HSlider.new()
+			slider.editable = observer_available or id not in ["distance", "opacity"]
+			slider.custom_minimum_size.x = 200
+			slider.min_value = MOD_LIMITS[id][0]
+			slider.max_value = MOD_LIMITS[id][1]
+			slider.step = MOD_LIMITS[id][2]
+			slider.value = mod_values[id]
+			row.add_child(slider)
+			var label := _make_cheat_label(str(slider.value), 16, 2)
+			label.custom_minimum_size.x = 50
+			row.add_child(label)
+			slider.value_changed.connect(_mod_slider.bind(id, label))
+		elif id in MOD_DEFAULTS:
+			var check := CheckBox.new()
+			check.disabled = !observer_available and id in ["head", "pose"]
+			check.button_pressed = mod_values[id]
+			check.pressed.connect(_toggle_mod.bind(id))
+			row.add_child(check)
+		else:
+			if id in MOD_KEYS:
+				var key_name := OS.get_keycode_string(mod_keys[id]) if mod_keys[id] else "—"
+				_mod_button(row, key_name, _bind_mod.bind(id)).custom_minimum_size.x = 90
+			var state := "Вкл" if get(id) else "Выкл"
+			if id == "hp_mod_enabled": state = HP_NAMES[hp_mode]
+			if id == "observer_enabled" and !observer_available: state = "Наблюдение недоступно"
+			var toggle := _mod_button(row, state, _toggle_mod.bind(id))
+			toggle.disabled = !mod_session_active() or (id == "observer_enabled" and !observer_available)
+			toggle.custom_minimum_size.x = 140
+
+func _update_mod_hud() -> void:
+	if !mod_hud:
+		var layer := CanvasLayer.new()
+		layer.layer = 128
+		add_child(layer)
+		mod_hud = _make_cheat_label("", 15, 3)
+		mod_hud.position = Vector2(12, 10)
+		layer.add_child(mod_hud)
+	mod_hud.visible = !hud_hidden and is_instance_valid(gamemode) and gamemode.is_inside_tree()
+	var now := Time.get_ticks_msec()
+	if !mod_hud.visible or now < mod_refresh: return
+	mod_refresh = now + 150
+	var lines := PackedStringArray()
+	if mod_session_active():
+		for id in MOD_KEYS:
+			if id == "hp_mod_enabled":
+				if hp_mode != HPMode.NORMAL: lines.append(HP_NAMES[hp_mode])
+			elif get(id): lines.append(MOD_TITLES[id])
+		if admin_menu_open: lines.append("Админка")
+		if observer_enabled: lines.append("Силуэты")
+	if mod_values.fps: lines.append("%d FPS" % Engine.get_frames_per_second())
+	if mod_values.velocity:
+		var human = _get_local_human()
+		if human and is_instance_valid(human.midsection): lines.append("%.1f м/с" % human.midsection.linear_velocity.length())
+	if mod_values.version:
+		var version := str(ProjectSettings.get_setting("application/config/version", ""))
+		if version != "": lines.append("v" + version)
+	if mod_values.latency and ping > 0: lines.append("%d мс" % ping)
+	if mod_values.notices and now < mod_notice_until and mod_notice != "": lines.append(mod_notice)
+	mod_hud.text = "\n".join(lines)
+	mod_hud.add_theme_font_size_override("font_size", int(mod_values.size))
+	mod_hud.modulate = Color(MOD_COLORS[int(mod_values.color)], mod_values.alpha / 100.0)
+
+func mod_local_player(player_id: int) -> bool:
+	return player_id == Network.steam_id and mod_session_active()
+
+func mod_hp_mode(player_id: int) -> int:
+	return hp_mode if mod_local_player(player_id) else HPMode.NORMAL
+
+func mod_hit_damage(human: Human, amount: float) -> float:
+	if !mod_local_player(human.id): return amount
+	if amount > 0.0: human.mod_since_hit = 0.0
+	match hp_mode:
+		HPMode.IMMORTAL: return 0.0
+		HPMode.PROTECTION: return amount * (1.0 - mod_values.protection / 100.0)
+	return amount
+
+func mod_regenerate(human: Human, delta: float) -> void:
+	if !human.alive or human.blood <= 0.0 or !mod_local_player(human.id): return
+	human.mod_since_hit += delta
+	if hp_mode != HPMode.REGEN: return
+	var elapsed := clampf(human.mod_since_hit - mod_values.regen_delay, 0.0, delta)
+	human.blood = minf(100.0, human.blood + elapsed * mod_values.regen_rate)
+
+func get_move_speed_multiplier(player_id: int) -> float:
+	return mod_values.speed if speed_mod_enabled and mod_local_player(player_id) else 1.0
+
+func get_jump_multiplier(player_id: int) -> float:
+	return mod_values.jump if jump_mod_enabled and mod_local_player(player_id) else 1.0
+
+func get_melee_force_multiplier(player_id: int, kind: String) -> float:
+	return mod_values[kind] if melee_mod_enabled and mod_local_player(player_id) else 1.0
+
+func get_melee_damage_multiplier() -> float:
+	return 1.0
 
 func _process(delta: float) -> void :
 	frame += 1
 	time += delta
+	_sync_mod_session()
 
-	var f8_down = Input.is_key_pressed(KEY_F8)
-	if f8_down and !aim_mod_key_was_down:
-		aim_mod_enabled = !aim_mod_enabled
-		print("PreciseAim: ", "ON" if aim_mod_enabled else "OFF")
-	aim_mod_key_was_down = f8_down
-
-	var f7_down = Input.is_key_pressed(KEY_F7)
-	if f7_down and !infinite_ammo_key_was_down:
-		infinite_ammo_enabled = !infinite_ammo_enabled
-		print("InfiniteAmmo: ", "ON" if infinite_ammo_enabled else "OFF")
-	infinite_ammo_key_was_down = f7_down
-
-	var f6_down = Input.is_key_pressed(KEY_F6)
-	if f6_down and !money_mod_key_was_down:
-		money_mod_enabled = !money_mod_enabled
-		money_mod_next_request_ms = 0
-		print("MoneyMod: ", "ON" if money_mod_enabled else "OFF")
-	money_mod_key_was_down = f6_down
-
-	var f9_down = Input.is_key_pressed(KEY_F9)
-	if f9_down and !speed_mod_key_was_down:
-		speed_mod_enabled = !speed_mod_enabled
-		print("SpeedMod: ", "ON" if speed_mod_enabled else "OFF")
-	speed_mod_key_was_down = f9_down
-
-	var f10_down = Input.is_key_pressed(KEY_F10)
-	if f10_down and !fire_rate_mod_key_was_down:
-		fire_rate_mod_enabled = !fire_rate_mod_enabled
-		print("FireRateMod: ", "ON" if fire_rate_mod_enabled else "OFF")
-	fire_rate_mod_key_was_down = f10_down
-
-	var f5_down = Input.is_key_pressed(KEY_F5)
-	if f5_down and !hp_mod_key_was_down:
-		hp_mod_enabled = !hp_mod_enabled
-		print("HpMod: ", "ON" if hp_mod_enabled else "OFF")
-	hp_mod_key_was_down = f5_down
-
-	var f1_down = Input.is_key_pressed(KEY_F1)
-	if f1_down and !esp_key_was_down:
-		esp_enabled = !esp_enabled
-		print("EspMod: ", "ON" if esp_enabled else "OFF")
-	esp_key_was_down = f1_down
-
-	var f3_down = Input.is_key_pressed(KEY_F3)
-	if f3_down and !aimbot_key_was_down:
-		aimbot_enabled = !aimbot_enabled
-		print("AimbotMod: ", "ON" if aimbot_enabled else "OFF")
-	aimbot_key_was_down = f3_down
-
-	var home_down = Input.is_key_pressed(KEY_HOME)
-	if home_down and !jump_mod_key_was_down:
-		jump_mod_enabled = !jump_mod_enabled
-		print("JumpMod: ", "ON" if jump_mod_enabled else "OFF")
-	jump_mod_key_was_down = home_down
-
-	var end_down = Input.is_key_pressed(KEY_END)
-	if end_down and !melee_mod_key_was_down:
-		melee_mod_enabled = !melee_mod_enabled
-		print("MeleeMod: ", "ON" if melee_mod_enabled else "OFF")
-	melee_mod_key_was_down = end_down
-
-	var f4_down = Input.is_key_pressed(KEY_F4)
-	if f4_down and !admin_menu_key_was_down:
-		if admin_menu_open:
-			_close_admin_menu()
-		elif is_instance_valid(gamemode) and gamemode.is_inside_tree():
-			_open_admin_menu()
-	admin_menu_key_was_down = f4_down
-	if admin_menu_open and (!is_instance_valid(gamemode) or !gamemode.is_inside_tree()):
-		_close_admin_menu()
-
-	if !admin_menu_open:
-		var f11_down = Input.is_key_pressed(KEY_F11)
-		if f11_down and !admin_f11_was_down:
-			if Input.is_key_pressed(KEY_SHIFT):
-				_admin_hotkey("explode")
-			elif Input.is_key_pressed(KEY_CTRL):
-				_admin_hotkey("teleport")
-			else:
-				_admin_hotkey("kill")
-		admin_f11_was_down = f11_down
-		var f12_down = Input.is_key_pressed(KEY_F12)
-		if f12_down and !admin_f12_was_down:
-			_admin_hotkey("ragdoll" if Input.is_key_pressed(KEY_SHIFT) else "cuffs")
-		admin_f12_was_down = f12_down
-
-	if infinite_ammo_enabled:
+	if infinite_ammo_enabled and mod_session_active():
 		_refill_local_items()
 	_update_hp_mod()
-	_update_fire_rate_mod()
 	_update_money_mod()
-	_update_aimbot()
+	if !mod_menu_open: _update_aimbot()
 	_update_esp()
 	if admin_menu_open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	networking_buffer_msec = int((float(ping) * 1.5) + 20.0)
 
-	if Input.is_action_just_pressed("hide_hud"):
+	if !mod_menu_open and Input.is_action_just_pressed("hide_hud"):
 		if hud_hidden:
 			show_hud()
 		else:
 			hide_hud()
 		hud_hidden = !hud_hidden
 
-	_update_cheat_indicator()
-
-func _update_cheat_indicator() -> void:
-	if cheat_indicator == null:
-		var layer: CanvasLayer = CanvasLayer.new()
-		layer.layer = 128
-		add_child(layer)
-		cheat_indicator = VBoxContainer.new()
-		cheat_indicator.position = Vector2(12, 10)
-		cheat_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cheat_indicator.add_theme_constant_override("separation", 2)
-		layer.add_child(cheat_indicator)
-		cheat_indicator_common = _make_cheat_label("● ЧИТЫ", 16, 4)
-		cheat_indicator_esp = _make_cheat_label("● F1 - ESP", 14, 3)
-		cheat_indicator_aimbot = _make_cheat_label("● F3 - аимбот", 14, 3)
-		cheat_indicator_admin = _make_cheat_label("● F4 - админка", 14, 3)
-		cheat_indicator_hp = _make_cheat_label("● F5 - бесконечное HP", 14, 3)
-		cheat_indicator_money = _make_cheat_label("● F6 - деньги", 14, 3)
-		cheat_indicator_f7 = _make_cheat_label("● F7 - патроны", 14, 3)
-		cheat_indicator_f8 = _make_cheat_label("● F8 - прицел", 14, 3)
-		cheat_indicator_speed = _make_cheat_label("● F9 - бег x2", 14, 3)
-		cheat_indicator_fire_rate = _make_cheat_label("● F10 - темп x3", 14, 3)
-		cheat_indicator_jump = _make_cheat_label("● Home - прыжок x3", 14, 3)
-		cheat_indicator_melee = _make_cheat_label("● End - удар x10", 14, 3)
-		cheat_indicator.add_child(cheat_indicator_common)
-		cheat_indicator.add_child(cheat_indicator_esp)
-		cheat_indicator.add_child(cheat_indicator_aimbot)
-		cheat_indicator.add_child(cheat_indicator_admin)
-		cheat_indicator.add_child(cheat_indicator_hp)
-		cheat_indicator.add_child(cheat_indicator_money)
-		cheat_indicator.add_child(cheat_indicator_f7)
-		cheat_indicator.add_child(cheat_indicator_f8)
-		cheat_indicator.add_child(cheat_indicator_speed)
-		cheat_indicator.add_child(cheat_indicator_fire_rate)
-		cheat_indicator.add_child(cheat_indicator_jump)
-		cheat_indicator.add_child(cheat_indicator_melee)
-	cheat_indicator.visible = is_instance_valid(gamemode) and gamemode.is_inside_tree() and !hud_hidden
-	var active_color: Color = Color(0.25, 1.0, 0.4)
-	var inactive_color: Color = Color(1.0, 0.25, 0.2)
-	var any_cheat: bool = aim_mod_enabled or infinite_ammo_enabled or money_mod_enabled or speed_mod_enabled or fire_rate_mod_enabled or hp_mod_enabled or esp_enabled or aimbot_enabled or jump_mod_enabled or melee_mod_enabled or admin_menu_open
-	cheat_indicator_common.add_theme_color_override("font_color", active_color if any_cheat else inactive_color)
-	cheat_indicator_esp.add_theme_color_override("font_color", active_color if esp_enabled else inactive_color)
-	cheat_indicator_aimbot.add_theme_color_override("font_color", active_color if aimbot_enabled else inactive_color)
-	cheat_indicator_admin.add_theme_color_override("font_color", active_color if admin_menu_open else inactive_color)
-	cheat_indicator_hp.add_theme_color_override("font_color", active_color if hp_mod_enabled else inactive_color)
-	cheat_indicator_money.add_theme_color_override("font_color", active_color if money_mod_enabled else inactive_color)
-	cheat_indicator_f7.add_theme_color_override("font_color", active_color if infinite_ammo_enabled else inactive_color)
-	cheat_indicator_f8.add_theme_color_override("font_color", active_color if aim_mod_enabled else inactive_color)
-	cheat_indicator_speed.add_theme_color_override("font_color", active_color if speed_mod_enabled else inactive_color)
-	cheat_indicator_fire_rate.add_theme_color_override("font_color", active_color if fire_rate_mod_enabled else inactive_color)
-	cheat_indicator_jump.add_theme_color_override("font_color", active_color if jump_mod_enabled else inactive_color)
-	cheat_indicator_melee.add_theme_color_override("font_color", active_color if melee_mod_enabled else inactive_color)
+	_update_mod_hud()
 
 func _make_cheat_label(text_value: String, font_size: int, outline_size: int) -> Label:
 	var label: Label = Label.new()
@@ -254,6 +610,7 @@ func _make_cheat_label(text_value: String, font_size: int, outline_size: int) ->
 	return label
 
 func _physics_process(delta: float) -> void :
+	_sync_mod_session()
 	physics_frame += 1
 	physics_time += delta
 
@@ -279,9 +636,9 @@ func _refill_item(item: Item) -> void:
 			_refill_item(attachment)
 
 func _update_hp_mod() -> void:
-	if !hp_mod_enabled or !main or !is_instance_valid(main.world): return
-	var human: Human = get_human_by_id(Network.steam_id)
-	if !is_instance_valid(human): return
+	if hp_mode != HPMode.IMMORTAL or !mod_session_active(): return
+	var human: Human = _get_local_human()
+	if !is_instance_valid(human) or !human.alive: return
 	if human.blood < 100.0: human.blood = 100.0
 	if human.consciousness < 1.0: human.consciousness = 1.0
 	for bone_node in human.bones.get_children():
@@ -293,113 +650,17 @@ func _update_hp_mod() -> void:
 		if bone.bone_health < 1.0: bone.bone_health = 1.0
 		bone.total_health = 1.0
 
-func _update_fire_rate_mod() -> void:
-	var held_weapons: Array[Weapon] = []
-	if main and is_instance_valid(main.world):
-		var human: Human = get_human_by_id(Network.steam_id)
-		if is_instance_valid(human):
-			for arm: Arm in [human.armL_manager, human.armR_manager]:
-				if is_instance_valid(arm.attached_item):
-					_collect_weapon(arm.attached_item, held_weapons)
-					for attachment: Item in arm.attached_item.attachments:
-						_collect_weapon(attachment, held_weapons)
-	var held_ids: Dictionary = {}
-	for weapon in held_weapons:
-		held_ids[weapon.get_instance_id()] = true
-	for id in fire_rate_modified_weapons.keys():
-		var tracked = fire_rate_modified_weapons[id]
-		var weapon = tracked.get_ref() if tracked != null else null
-		if !is_instance_valid(weapon):
-			fire_rate_modified_weapons.erase(id)
-		elif !fire_rate_mod_enabled or !held_ids.has(id):
-			_restore_firing_speed(weapon)
-			fire_rate_modified_weapons.erase(id)
-	if fire_rate_mod_enabled:
-		for weapon in held_weapons:
-			if !weapon.has_meta("mod_base_firing_speed"):
-				weapon.set_meta("mod_base_firing_speed", weapon.firing_speed)
-			weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed")) / FIRE_RATE_MOD_DIVISOR
-			fire_rate_modified_weapons[weapon.get_instance_id()] = weakref(weapon)
-
-func _collect_weapon(item: Item, out: Array[Weapon]) -> void:
-	if !is_instance_valid(item) or !(item is Weapon): return
-	var weapon: Weapon = item
-	if !out.has(weapon): out.append(weapon)
-
-func _restore_firing_speed(weapon: Weapon) -> void:
-	if weapon.has_meta("mod_base_firing_speed"):
-		weapon.firing_speed = float(weapon.get_meta("mod_base_firing_speed"))
-		weapon.remove_meta("mod_base_firing_speed")
-
-func get_move_speed_multiplier(player_id: int) -> float:
-	return MOVE_SPEED_MOD_MULTIPLIER if speed_mod_enabled and player_id == Network.steam_id else 1.0
-
-func get_melee_force_multiplier() -> float:
-	return MELEE_FORCE_MULTIPLIER if melee_mod_enabled else 1.0
-
-func get_melee_damage_multiplier() -> float:
-	return MELEE_DAMAGE_MULTIPLIER if melee_mod_enabled else 1.0
-
-func _mod_host_is_modded() -> bool:
-	if Network.is_host: return true
-	var host_id: int = Network.get_host_member_id()
-	if host_id == 0: return false
-	if host_id != mod_host_checked_id or Network.lobby_id != mod_host_checked_lobby:
-		mod_host_checked_id = host_id
-		mod_host_checked_lobby = Network.lobby_id
-		mod_host_id = 0
-		pending_admin_action_target = 0
-		pending_admin_action_name = ""
-		Network.send(host_id, self, "RPC_mod_hello", [])
-	return mod_host_id == host_id
-
-func RPC_mod_hello(remote_id: int) -> void:
-	if !Network.is_host: return
-	Network.send(remote_id, self, "RPC_mod_host_present", [])
-
-func RPC_mod_host_present(remote_id: int) -> void:
-	if !Network.is_member_host(remote_id): return
-	mod_host_id = remote_id
-	if pending_admin_action_name != "":
-		Network.send(1, self, "RPC_mod_admin_action", [pending_admin_action_target, pending_admin_action_name])
-		pending_admin_action_name = ""
-
 func _update_money_mod() -> void:
-	if !money_mod_enabled or !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
-	if Network.is_host:
-		_mod_grant_money(Network.steam_id, MOD_MONEY_AMOUNT)
-	else:
-		if _get_displayed_cash() < MOD_MONEY_AMOUNT:
-			_set_displayed_cash(MOD_MONEY_AMOUNT)
-		if _mod_host_is_modded() and Time.get_ticks_msec() >= money_mod_next_request_ms:
-			money_mod_next_request_ms = Time.get_ticks_msec() + 1000
-			Network.send(1, self, "RPC_mod_request_money", [])
-
-func RPC_mod_request_money(remote_id: int) -> void:
-	if !Network.is_host: return
-	_mod_grant_money(remote_id, MOD_MONEY_AMOUNT)
+	if !mod_session_active() or !money_mod_enabled: return
+	_mod_grant_money(Network.steam_id, MOD_MONEY_AMOUNT)
 
 func _mod_grant_money(player_id: int, amount: int) -> void:
-	if !is_instance_valid(gamemode) or !gamemode.is_inside_tree(): return
+	if !mod_session_active(): return
 	if !gamemode.player_stats.has(player_id): return
 	var current_cash: int = gamemode.get_player_stat(player_id, "cash")
 	if current_cash >= amount: return
 	gamemode.set_player_stat(player_id, "cash", amount)
 	Network.send(player_id, gamemode, "RPC_update_player_cash", [amount, amount - current_cash, "MOD MONEY"])
-
-func _get_displayed_cash() -> int:
-	if !is_instance_valid(gamemode) or !is_instance_valid(gamemode.cash_label): return 0
-	var digits: String = ""
-	var text_value: String = gamemode.cash_label.text
-	for i in text_value.length():
-		var ch: String = text_value[i]
-		if ch >= "0" and ch <= "9":
-			digits += ch
-	return int(digits) if digits != "" else 0
-
-func _set_displayed_cash(value: int) -> void:
-	if is_instance_valid(gamemode) and is_instance_valid(gamemode.cash_label):
-		gamemode.cash_label.text = str(value) + "Р"
 
 # ---- Admin, aimbot, ESP helpers ----
 
@@ -432,7 +693,7 @@ func _is_enemy_human(local_human: Human, other: Human) -> bool:
 	return true
 
 func _update_aimbot() -> void:
-	if !aimbot_enabled or admin_menu_open or hud_hidden: return
+	if !aimbot_enabled or !mod_session_active() or admin_menu_open or hud_hidden: return
 	var local_human: Human = _get_local_human()
 	if local_human == null or !local_human.alive or !is_instance_valid(local_human.player): return
 	var camera: Camera3D = local_human.player.camera
@@ -457,7 +718,7 @@ func _update_aimbot() -> void:
 	call_deferred("_apply_aim_rotation", local_human, aim_dir)
 
 func _apply_aim_rotation(human: Human, aim_dir: Vector3) -> void:
-	if !aimbot_enabled or !is_instance_valid(human) or admin_menu_open: return
+	if !aimbot_enabled or !is_instance_valid(human) or !mod_local_player(human.id) or admin_menu_open or mod_menu_open: return
 	var yaw: float = atan2(-aim_dir.x, -aim_dir.z)
 	var pitch: float = clamp(asin(clamp(aim_dir.y, -1.0, 1.0)), deg_to_rad(-75.0), deg_to_rad(75.0))
 	human.pivot.rotation.y = yaw
@@ -521,6 +782,7 @@ func _update_esp() -> void:
 			if is_instance_valid(old): old.visible = false
 
 func _open_admin_menu() -> void:
+	if !mod_session_active() or mod_menu_open: return
 	if admin_menu_layer == null:
 		admin_menu_layer = CanvasLayer.new()
 		admin_menu_layer.layer = 129
@@ -549,8 +811,7 @@ func _close_admin_menu() -> void:
 	admin_menu_open = false
 	if admin_menu_layer != null:
 		admin_menu_layer.visible = false
-	if is_instance_valid(gamemode) and gamemode.is_inside_tree():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mod_session_active() else Input.MOUSE_MODE_VISIBLE
 
 func _build_admin_menu() -> void:
 	for child in admin_menu_list.get_children():
@@ -582,38 +843,29 @@ func _build_admin_menu() -> void:
 				btn.add_theme_font_size_override("font_size", 11)
 				btn.custom_minimum_size = Vector2(52, 24)
 				btn.focus_mode = Control.FOCUS_NONE
-				btn.pressed.connect(_admin_button_pressed.bind(pid, str(pair[0])))
+				btn.pressed.connect(_admin_button_pressed.bind(pid, str(pair[0]), mod_lobby, mod_game_id))
 				row.add_child(btn)
 			admin_menu_list.add_child(row)
 			count += 1
 	if count == 0:
 		admin_menu_list.add_child(_make_cheat_label("Игроков нет", 12, 2))
 
-func _admin_button_pressed(player_id: int, action: String) -> void:
-	_admin_request_action(player_id, action)
+func _admin_button_pressed(player_id: int, action: String, lobby: int, game_id: int) -> void:
+	if !mod_session_active() or !admin_menu_open or lobby != mod_lobby or game_id != mod_game_id: return
+	_host_admin_action(player_id, action)
 
 func _admin_hotkey(action: String) -> void:
+	if !mod_session_active() or mod_menu_open or admin_menu_open: return
 	var target: Human = _get_human_under_crosshair()
 	if target == null:
 		print("AdminMod: нет цели под прицелом (", action, ")")
 		return
 	print("AdminMod: ", action, " -> ", target.id)
-	_admin_request_action(target.id, action)
+	_host_admin_action(target.id, action)
 
-func _admin_request_action(target_id: int, action: String) -> void:
-	if Network.is_host:
-		_host_admin_action(Network.steam_id, target_id, action)
-	elif _mod_host_is_modded():
-		Network.send(1, self, "RPC_mod_admin_action", [target_id, action])
-	else:
-		pending_admin_action_target = target_id
-		pending_admin_action_name = action
-
-func RPC_mod_admin_action(remote_id: int, target_id: int, action: String) -> void:
-	if !Network.is_host: return
-	_host_admin_action(remote_id, target_id, action)
-
-func _host_admin_action(admin_id: int, target_id: int, action: String) -> void:
+func _host_admin_action(target_id: int, action: String) -> void:
+	if !mod_session_active(): return
+	var admin_id: int = Network.steam_id
 	var target: Human = get_human_by_id(target_id)
 	if !is_instance_valid(target): return
 	match action:
