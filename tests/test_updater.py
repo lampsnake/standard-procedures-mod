@@ -255,6 +255,19 @@ def main():
         assert read_state(d16)["pck_sha256"] == pck_sha
         shutil.rmtree(d16)
 
+        # 4d. Installed version is newer than the published one: no downgrade.
+        d17 = case("4d_no_downgrade")
+        shutil.copyfile(RELEASE / PCK, d17 / PCK)
+        (d17 / STATE).write_text(json.dumps({"version": "1.0.1", "pck_sha256": pck_sha}), encoding="utf-8")
+        before = len(REQUESTS)
+        r = run_update(d17, base_url + "/manifest_badfull.json")
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "UP_TO_DATE version=1.0.1" in r.stdout, r.stdout
+        assert read_state(d17)["version"] == "1.0.1"
+        assert sha256_file(d17 / PCK) == pck_sha
+        assert REQUESTS[before:] == ["/manifest_badfull.json"], REQUESTS[before:]
+        shutil.rmtree(d17)
+
         # 2. No .pck.orig, installed .pck is the pristine base -> .pck.orig created, delta.
         d2 = case("2_installed_is_base")
         os.link(BASE, d2 / PCK)

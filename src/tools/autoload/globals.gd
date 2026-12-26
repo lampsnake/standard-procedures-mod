@@ -115,8 +115,11 @@ var mod_notice := ""
 var mod_notice_until := 0
 var mod_refresh := 0
 
+func mod_game_active() -> bool:
+	return is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id and Network.lobby_id == mod_lobby
+
 func mod_session_active() -> bool:
-	return Network.is_host and mod_host and Network.lobby_id == mod_lobby and is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id
+	return mod_game_active() and Network.is_host and mod_host
 
 func _reset_mod_rules() -> void:
 	for id in MOD_KEYS:
@@ -246,11 +249,8 @@ func _valid_mod_key(id: String, code: int, keys: Dictionary) -> bool:
 	for other in keys:
 		if other != id and keys[other] == code: return false
 	for action in InputMap.get_actions():
-		# These built-in navigation shortcuts only apply in focused UI controls.
-		if code == MOD_KEYS.get(id):
-			if code == KEY_F3 and action in ["ui_find_next", "ui_find_previous"]: continue
-			if code == KEY_F5 and action == "ui_filedialog_refresh": continue
-			if code in [KEY_HOME, KEY_END] and (action in ["ui_home", "ui_end"] or action.begins_with("ui_text_caret_")): continue
+		# ui_* shortcuts only fire inside focused controls; they never drive gameplay.
+		if action.begins_with("ui_"): continue
 		var events: Array = mod_actions[action] if action in mod_actions else InputMap.action_get_events(action)
 		for event in events:
 			if event is InputEventKey and (event.keycode == code or event.physical_keycode == code): return false
@@ -278,18 +278,19 @@ func _input(event: InputEvent) -> void:
 				_mod_message("Клавиша занята или недоступна")
 			_refresh_mod_rows()
 		return
-	if !mod_session_active() or code == KEY_NONE: return
+	if !mod_game_active() or code == KEY_NONE: return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit: return
 	if focus and code in [KEY_HOME, KEY_END, KEY_F3, KEY_F5]: return
 	match code:
 		KEY_F4:
+			if !mod_session_active(): return
 			if admin_menu_open: _close_admin_menu()
 			else: _open_admin_menu()
 		KEY_F11:
-			if !admin_menu_open: _admin_hotkey("explode" if event.shift_pressed else ("teleport" if event.ctrl_pressed else "kill"))
+			if mod_session_active() and !admin_menu_open: _admin_hotkey("explode" if event.shift_pressed else ("teleport" if event.ctrl_pressed else "kill"))
 		KEY_F12:
-			if !admin_menu_open: _admin_hotkey("ragdoll" if event.shift_pressed else "cuffs")
+			if mod_session_active() and !admin_menu_open: _admin_hotkey("ragdoll" if event.shift_pressed else "cuffs")
 		_:
 			var id = mod_keys.find_key(code)
 			if id != null: _toggle_mod(id)
@@ -300,7 +301,11 @@ func _toggle_mod(id: String) -> void:
 		mod_values[id] = !mod_values[id]
 		mod_refresh = 0
 		return
-	if !mod_session_active(): return
+	if !mod_game_active(): return
+	if id == "money_mod_enabled" and !mod_session_active():
+		_mod_message("Деньги — только у ведущего")
+		return
+	if id == "observer_enabled" and !mod_session_active(): return
 	if id == "hp_mod_enabled":
 		hp_mode = (hp_mode + 1) % HP_NAMES.size() if mod_menu_open else (HPMode.IMMORTAL if hp_mode == HPMode.NORMAL else HPMode.NORMAL)
 		hp_mod_enabled = hp_mode == HPMode.IMMORTAL
@@ -384,7 +389,12 @@ func _set_mod_menu(open: bool) -> void:
 			InputMap.action_erase_events(action)
 		if !mod_layer: _build_mod_menu()
 		_refresh_mod_rows()
-		mod_status.text = "F9 / Esc • закрыть" if mod_session_active() else "Правила доступны ведущему в игре"
+		if mod_session_active():
+			mod_status.text = "F9 / Esc • закрыть"
+		elif mod_game_active():
+			mod_status.text = "Локальные функции; деньги и админка — только у ведущего"
+		else:
+			mod_status.text = "Настройки вне игры; усиления включаются в матче"
 	else:
 		mod_closed_frame = Engine.get_physics_frames()
 		for action in mod_actions:
@@ -506,7 +516,9 @@ func _refresh_mod_rows() -> void:
 			if id == "hp_mod_enabled": state = HP_NAMES[hp_mode]
 			if id == "observer_enabled" and !observer_available: state = "Наблюдение недоступно"
 			var toggle := _mod_button(row, state, _toggle_mod.bind(id))
-			toggle.disabled = !mod_session_active() or (id == "observer_enabled" and !observer_available)
+			var host_only: bool = id in ["money_mod_enabled", "observer_enabled"]
+			toggle.disabled = !(mod_session_active() if host_only else mod_game_active()) or (id == "observer_enabled" and !observer_available)
+			if id == "money_mod_enabled" and !mod_session_active(): toggle.text = "Только ведущий"
 			toggle.custom_minimum_size.x = 140
 
 func _update_mod_hud() -> void:
@@ -522,8 +534,9 @@ func _update_mod_hud() -> void:
 	if !mod_hud.visible or now < mod_refresh: return
 	mod_refresh = now + 150
 	var lines := PackedStringArray()
-	if mod_session_active():
+	if mod_game_active():
 		for id in MOD_KEYS:
+			if id == "money_mod_enabled" and !mod_session_active(): continue
 			if id == "hp_mod_enabled":
 				if hp_mode != HPMode.NORMAL: lines.append(HP_NAMES[hp_mode])
 			elif get(id): lines.append(MOD_TITLES[id])
@@ -543,7 +556,7 @@ func _update_mod_hud() -> void:
 	mod_hud.modulate = Color(MOD_COLORS[int(mod_values.color)], mod_values.alpha / 100.0)
 
 func mod_local_player(player_id: int) -> bool:
-	return player_id == Network.steam_id and mod_session_active()
+	return player_id == Network.steam_id and mod_game_active()
 
 func mod_hp_mode(player_id: int) -> int:
 	return hp_mode if mod_local_player(player_id) else HPMode.NORMAL
@@ -580,7 +593,7 @@ func _process(delta: float) -> void :
 	time += delta
 	_sync_mod_session()
 
-	if infinite_ammo_enabled and mod_session_active():
+	if infinite_ammo_enabled and mod_game_active():
 		_refill_local_items()
 	_update_hp_mod()
 	_update_money_mod()
@@ -636,7 +649,7 @@ func _refill_item(item: Item) -> void:
 			_refill_item(attachment)
 
 func _update_hp_mod() -> void:
-	if hp_mode != HPMode.IMMORTAL or !mod_session_active(): return
+	if hp_mode != HPMode.IMMORTAL or !mod_game_active(): return
 	var human: Human = _get_local_human()
 	if !is_instance_valid(human) or !human.alive: return
 	if human.blood < 100.0: human.blood = 100.0
@@ -693,7 +706,7 @@ func _is_enemy_human(local_human: Human, other: Human) -> bool:
 	return true
 
 func _update_aimbot() -> void:
-	if !aimbot_enabled or !mod_session_active() or admin_menu_open or hud_hidden: return
+	if !aimbot_enabled or !mod_game_active() or admin_menu_open or hud_hidden: return
 	var local_human: Human = _get_local_human()
 	if local_human == null or !local_human.alive or !is_instance_valid(local_human.player): return
 	var camera: Camera3D = local_human.player.camera

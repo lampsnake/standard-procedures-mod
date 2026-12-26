@@ -237,9 +237,20 @@ func run():
 	assert(get_move_speed_multiplier(8) == 1 and get_jump_multiplier(8) == 1 and get_melee_force_multiplier(8, "punch") == 1)
 	h.id = 7
 	Network.is_host = false
-	assert(firing_speed == 0.3 and !has_infinite_ammo() and !use_center_aim(h))
-	assert(mod_hp_mode(7) == HPMode.NORMAL and get_move_speed_multiplier(7) == 1 and get_jump_multiplier(7) == 1)
-	assert(get_melee_force_multiplier(7, "kick_object") == 1)
+	_sync_mod_session()
+	assert(mod_game_active() and !mod_session_active())
+	hp_mode = HPMode.REGEN
+	speed_mod_enabled = true
+	jump_mod_enabled = true
+	melee_mod_enabled = true
+	aim_mod_enabled = true
+	infinite_ammo_enabled = true
+	fire_rate_mod_enabled = true
+	assert(is_equal_approx(firing_speed, 0.2) and has_infinite_ammo() and use_center_aim(h))
+	assert(mod_hp_mode(7) == HPMode.REGEN and get_move_speed_multiplier(7) == 1.5 and get_jump_multiplier(7) == 2.5)
+	assert(get_melee_force_multiplier(7, "kick_object") == 20)
+	money_mod_enabled = true
+	assert(money_mod_enabled and !mod_session_active())
 	Network.is_host = true
 	_reset_mod_rules()
 	mod_values = MOD_DEFAULTS.duplicate()
@@ -297,16 +308,13 @@ func run():
 	var default_event = InputEventKey.new()
 	default_event.physical_keycode = KEY_F8
 	InputMap.action_add_event("ui_accept", default_event)
-	assert(!_valid_mod_key("aim_mod_enabled", KEY_F8, mod_keys))
-	assert(!_valid_profile(mod_values, mod_keys, mod_favorites))
-	_save_profile()
-	assert(!FileAccess.file_exists(_profile_path()))
-	InputMap.action_erase_event("ui_accept", default_event)
+	assert(_valid_mod_key("aim_mod_enabled", KEY_F8, mod_keys))
 	var ui_keys = mod_keys.duplicate()
 	ui_keys.melee_mod_enabled = KEY_ENTER
-	assert(!_valid_mod_key("melee_mod_enabled", KEY_ENTER, ui_keys))
+	assert(_valid_mod_key("melee_mod_enabled", KEY_ENTER, ui_keys))
 	assert(InputMap.action_get_events("ui_accept").size() > 0)
 	assert(_valid_profile(mod_values, mod_keys, []))
+	InputMap.action_erase_event("ui_accept", default_event)
 	_save_profile()
 	assert(FileAccess.file_exists(_profile_path()))
 	rebinding = "jump_mod_enabled"
@@ -475,10 +483,10 @@ func run():
 	assert(admin_calls == 1)
 	_sync_mod_session()
 	key(KEY_F5)
-	assert(!hp_mod_enabled)
+	assert(hp_mod_enabled)
 	key(KEY_F9)
 	_toggle_mod("speed_mod_enabled")
-	assert(!speed_mod_enabled)
+	assert(speed_mod_enabled)
 	Network.lobby_id += 1
 	key(KEY_ESCAPE)
 	assert(!mod_menu_open and InputMap.action_has_event("test_fire", click))

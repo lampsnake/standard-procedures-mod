@@ -140,14 +140,17 @@ namespace SPMod
             string currentSha = File.Exists(pck) ? Sha256(pck) : null;
             string[] state = ReadState(Path.Combine(gameDir, StateName));
             bool sameVersion = state != null && state[0] == manifest.Version;
-            bool upToDate = File.Exists(pck) && ((sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, manifest.Pck.Sha256));
+            bool newer = state != null && IsNewer(state[0], manifest.Version);
+            bool upToDate = File.Exists(pck) && (newer || (sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, manifest.Pck.Sha256));
             UpdateResult result = new UpdateResult();
-            result.Version = manifest.Version;
+            result.Version = newer ? state[0] : manifest.Version;
             result.Notes = manifest.Notes ?? "";
             result.Updated = false;
             result.Mode = upToDate ? "none" : "available";
             if (upToDate)
-                result.Message = "Установлена последняя версия " + manifest.Version;
+                result.Message = newer
+                    ? "Установлена версия " + state[0] + " (новее опубликованной " + manifest.Version + ")"
+                    : "Установлена последняя версия " + manifest.Version;
             else if (state != null)
                 result.Message = "Установлено: " + state[0] + ". Доступно: " + manifest.Version;
             else
@@ -186,14 +189,18 @@ namespace SPMod
             string currentSha = File.Exists(pck) ? Sha256(pck) : null;
             string[] state = ReadState(Path.Combine(gameDir, StateName));
             bool sameVersion = state != null && state[0] == manifest.Version;
-            if (File.Exists(pck) && ((sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, expectedSha)))
+            bool newer = state != null && IsNewer(state[0], manifest.Version);
+            if (File.Exists(pck) && (newer || (sameVersion && HashEquals(state[1], currentSha)) || HashEquals(currentSha, expectedSha)))
             {
-                WriteState(Path.Combine(gameDir, StateName), manifest.Version, currentSha);
+                string installedVersion = newer ? state[0] : manifest.Version;
+                WriteState(Path.Combine(gameDir, StateName), installedVersion, currentSha);
                 UpdateResult current = new UpdateResult();
                 current.Mode = "none";
-                current.Version = manifest.Version;
+                current.Version = installedVersion;
                 current.Notes = manifest.Notes ?? "";
-                current.Message = "Уже установлена версия " + manifest.Version;
+                current.Message = newer
+                    ? "Установлена более новая версия " + state[0] + ", откат на " + manifest.Version + " не нужен"
+                    : "Уже установлена версия " + manifest.Version;
                 return current;
             }
 
@@ -338,6 +345,40 @@ namespace SPMod
         internal static bool HashEquals(string left, string right)
         {
             return !string.IsNullOrEmpty(left) && !string.IsNullOrEmpty(right) && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // True when the installed X.Y.Z is strictly newer than the published one.
+        // Prevents the launcher from offering a downgrade after a local/canary build.
+        internal static bool IsNewer(string installed, string available)
+        {
+            int[] a = ParseVersion(installed);
+            int[] b = ParseVersion(available);
+            if (a == null || b == null)
+                return false;
+            for (int i = 0; i < 3; i++)
+            {
+                if (a[i] != b[i])
+                    return a[i] > b[i];
+            }
+            return false;
+        }
+
+        private static int[] ParseVersion(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return null;
+            string[] parts = text.Split('.');
+            if (parts.Length != 3)
+                return null;
+            int[] result = new int[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int value;
+                if (!int.TryParse(parts[i], out value) || value < 0)
+                    return null;
+                result[i] = value;
+            }
+            return result;
         }
 
         internal static string Describe(Exception ex)

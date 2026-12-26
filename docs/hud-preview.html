@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Standard Procedures Mod — HUD и меню F9</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    background: #0a0e12; color: #e8eef5; padding: 28px;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #8f9ba8; font-size: 13px; margin-bottom: 22px; }
+  .stage {
+    display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start;
+  }
+  .screen {
+    position: relative; width: 620px; height: 520px; border-radius: 12px; overflow: hidden;
+    border: 1px solid #26313c; background:
+      radial-gradient(1200px 600px at 70% 20%, #22303b 0%, #11181f 45%, #080b0f 100%);
+    box-shadow: 0 18px 50px rgba(0,0,0,.45);
+  }
+  .screen::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.035), transparent 25%),
+      repeating-linear-gradient(90deg, transparent 0 78px, rgba(255,255,255,.018) 78px 79px);
+  }
+  .label {
+    position: absolute; bottom: 10px; left: 12px; font-size: 11px; letter-spacing: .08em;
+    text-transform: uppercase; color: #6f7d8b;
+  }
+  /* HUD */
+  .hud {
+    position: absolute; top: 12px; left: 12px;
+    font: 700 15px/1.45 "Segoe UI", Arial, sans-serif;
+    color: #fff; text-shadow: 0 0 4px #000, 0 0 8px #000, 1px 1px 0 #000, -1px -1px 0 #000;
+    letter-spacing: .01em;
+  }
+  .hud .tag { color: #fff; }
+  .hud .dim { color: #b9c6d2; font-weight: 500; }
+  .hud .notice { color: #9fe7c4; font-weight: 600; }
+  .crosshair {
+    position: absolute; left: 50%; top: 46%; width: 22px; height: 22px;
+    transform: translate(-50%, -50%); opacity: .9;
+  }
+  .crosshair::before, .crosshair::after {
+    content: ""; position: absolute; background: #e8eef5; box-shadow: 0 0 4px #000;
+  }
+  .crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
+  /* Menu */
+  .menu {
+    width: 620px; min-height: 520px; border-radius: 12px; padding: 14px;
+    background: #14202c; border: 1px solid #2c3a47;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid #3a4a59; background: #1c2a36; color: #dfe8f1;
+    border-radius: 4px; padding: 6px 10px; font-size: 12px;
+  }
+  .btn.primary { background: #22506a; border-color: #3d7a9e; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid #2c3a47; padding-bottom: 6px; }
+  .tab {
+    padding: 6px 10px; font-size: 12px; color: #9fb0c0; border-radius: 4px 4px 0 0;
+  }
+  .tab.active { color: #fff; background: #1d2e3c; border: 1px solid #2c3a47; border-bottom-color: #14202c; }
+  .rows { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .star { color: #ffd166; font-size: 15px; width: 18px; text-align: center; }
+  .name { flex: 1; font-size: 13px; color: #dfe8f1; }
+  .slider { width: 150px; height: 4px; background: #314252; border-radius: 2px; position: relative; }
+  .slider i { position: absolute; left: 0; top: 0; height: 4px; background: #4fb3e8; border-radius: 2px; }
+  .slider b {
+    position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    border-radius: 50%; background: #e8eef5; border: 2px solid #1c2a36;
+  }
+  .val { width: 34px; text-align: right; color: #b9c6d2; font-size: 12px; }
+  .toggle {
+    min-width: 92px; text-align: center; padding: 4px 8px; border-radius: 4px; font-size: 12px;
+    background: #1d2e3c; border: 1px solid #3a4a59; color: #dfe8f1;
+  }
+  .toggle.on { background: #1f5a3f; border-color: #2e8a5f; color: #c9f5dd; }
+  .toggle.off { color: #8f9ba8; }
+  .toggle.disabled { opacity: .45; }
+  .status { margin-top: auto; font-size: 12px; color: #8f9ba8; border-top: 1px solid #2c3a47; padding-top: 8px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; background: #233548; color: #9fd0f0; font-size: 11px; }
+  .note { width: 1264px; max-width: 100%; margin-top: 18px; color: #8f9ba8; font-size: 12px; line-height: 1.6; }
+  .note b { color: #cfdae5; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Standard Procedures Mod — что рисует мод</h1>
+  <div class="sub">Схема по реальным строкам и стилям кода. Это превью, а не скриншот игры.</div>
+
+  <div class="stage">
+    <section class="screen">
+      <div class="hud">
+        <div class="tag">Импульс</div>
+        <div class="tag">Скорость</div>
+        <div class="tag">Автоприцел</div>
+        <div class="tag">ESP</div>
+        <div class="dim">144 FPS</div>
+        <div class="dim">5.8 м/с</div>
+        <div class="dim">v1.0.8</div>
+        <div class="dim">32 мс</div>
+        <div class="notice">Импульс включено</div>
+      </div>
+      <div class="crosshair"></div>
+      <div class="label">HUD в бою · верхний левый угол</div>
+    </section>
+
+    <section class="menu">
+      <div class="toolbar">
+        <button class="btn">Профиль 1</button>
+        <button class="btn">Сохранить</button>
+        <button class="btn">Загрузить</button>
+        <button class="btn">Сброс</button>
+        <button class="btn primary">Закрыть</button>
+      </div>
+      <div class="tabs">
+        <div class="tab">Избранное</div>
+        <div class="tab active">Игрок</div>
+        <div class="tab">Оружие</div>
+        <div class="tab">Физика</div>
+        <div class="tab">Наблюдение</div>
+        <div class="tab">HUD</div>
+      </div>
+      <div class="rows">
+        <div class="row"><span class="star">★</span><span class="name">Скорость</span><span class="toggle on">Вкл</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Скорость ×</span><div class="slider"><i style="width:50%"></i><b style="left:50%"></b></div><span class="val">2.0</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Прыжок</span><span class="toggle off">Выкл</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Прыжок ×</span><div class="slider"><i style="width:100%"></i><b style="left:100%"></b></div><span class="val">3.0</span></div>
+        <div class="row"><span class="star">★</span><span class="name">Здоровье</span><span class="toggle on">Защита</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Защита, %</span><div class="slider"><i style="width:30%"></i><b style="left:30%"></b></div><span class="val">30</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Задержка, с</span><div class="slider"><i style="width:16%"></i><b style="left:16%"></b></div><span class="val">5.0</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Регенерация, HP/с</span><div class="slider"><i style="width:10%"></i><b style="left:10%"></b></div><span class="val">5</span></div>
+        <div class="row"><span class="star">☆</span><span class="name">Деньги</span><span class="toggle disabled">Только ведущий</span></div>
+      </div>
+      <div class="status"><span class="badge">F9 / Esc</span> Локальные функции; деньги и админка — только у ведущего</div>
+      <div class="label">Меню F9 · 640 px, тёмная панель</div>
+    </section>
+  </div>
+
+  <div class="note">
+    <b>Что изменилось в 1.5.1:</b> скорость, прыжок, HP, аимбот, ESP, патроны, темп и импульс
+    снова доступны любому игроку в матче, включая гостя. Деньги, админ-меню и силуэты
+    наблюдателя остаются у ведущего. Профили теперь сохраняются с дефолтными F3/F5/Home/End,
+    потому что встроенные <code>ui_*</code> shortcuts больше не считаются конфликтом.
+  </div>
+</body>
+</html>
