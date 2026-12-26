@@ -176,6 +176,7 @@ var screen_shake_tween: Tween = null
 
 var alive: bool = true
 var blood: float = 100.0
+var mod_since_hit: float = INF
 var consciousness: float = 1.0
 var clamped_consciousness: float = 1.0
 var resistance: float = 0.0
@@ -539,7 +540,7 @@ func jump():
 	ground_shapecast.enabled = false
 	stability_shapecast.enabled = false
 
-	var jump_speed_multiplier: float = 3.0 if Globals.jump_mod_enabled and id == Network.steam_id else 1.0
+	var jump_speed_multiplier: float = Globals.get_jump_multiplier(id)
 	var jump_linear_velocity = Vector3.ZERO
 	jump_linear_velocity += lerp_input_dir.rotated(Vector3(0, 1, 0), rotation_core.global_rotation.y) * (jump_charge * jump_velocity / 2.0) * jump_speed_multiplier
 	jump_linear_velocity += Vector3(0.0, jump_charge * jump_velocity * jump_speed_multiplier, 0.0)
@@ -632,6 +633,7 @@ func _physics_process(delta: float) -> void :
 
 	if !authority: return
 
+	Globals.mod_regenerate(self, delta)
 	if consciousness < 0.33 or blood < 40.0:
 		if current_speaking_mode == SPEAKING_MODE.NORMAL:
 			Network.send(0, self, "RPC_change_speaking_mode", [SPEAKING_MODE.INJURED])
@@ -1720,7 +1722,7 @@ func RPC_teleport_to(remote_id: int, pos: Vector3, rot: Vector3, include_items: 
 		await get_tree().process_frame
 
 func RPC_kill(remote_id: int):
-	if Globals.hp_mod_enabled and id == Network.steam_id: return
+	if Globals.mod_hp_mode(id) == Globals.HPMode.IMMORTAL: return
 	if !Network.is_member_trusted(remote_id) and remote_id != id:
 		return
 
@@ -2330,7 +2332,7 @@ func RPC_sever_limb(remote_id: int, severing_group: String, faulted_player_id: i
 		return
 	# Other clients still simulate damage on their copies and broadcast limb loss;
 	# with F5 on, the local player must ignore those broadcasts too.
-	if Globals.hp_mod_enabled and id == Network.steam_id:
+	if Globals.mod_hp_mode(id) == Globals.HPMode.IMMORTAL:
 		return
 
 	var root_bone: HumanBone
@@ -2570,9 +2572,10 @@ func _on_vitality_tick_timer_timeout() -> void :
 
 
 	if recent_blood_loss <= 1.0 and !bleeding and blood <= 100.0:
-		blood += 0.25
-		if is_vip:
-			blood += 0.08
+		if Globals.mod_hp_mode(id) != Globals.HPMode.REGEN:
+			blood += 0.25
+			if is_vip:
+				blood += 0.08
 		for bone: HumanBone in bones.get_children():
 			bone.heal(HumanBone.HEALTYPE.PASSIVE)
 

@@ -8,25 +8,14 @@ GLOBALS = (ROOT / "src" / "tools" / "autoload" / "globals.gd").read_text(encodin
 HUMAN = (ROOT / "src" / "human" / "human.gd").read_text(encoding="utf-8")
 AREA = (ROOT / "src" / "tools" / "areas" / "damage_area.gd").read_text(encoding="utf-8")
 
-# Vanilla 1.0.8 host autobans after 8 add_suspicion() calls; an unknown RPC method
-# on the host counts. Custom mod RPCs may only be sent after the host confirms it has the mod.
-assert "func _mod_host_is_modded() -> bool:" in GLOBALS
-assert 'Network.send(host_id, self, "RPC_mod_hello", [])' in GLOBALS
-hostmod = GLOBALS[GLOBALS.index("func _mod_host_is_modded("):GLOBALS.index("func RPC_mod_hello(")]
-assert 'pending_admin_action_name = ""' in hostmod
-assert "func RPC_mod_hello(remote_id: int) -> void:" in GLOBALS
-assert 'Network.send(remote_id, self, "RPC_mod_host_present", [])' in GLOBALS
-assert "func RPC_mod_host_present(remote_id: int) -> void:" in GLOBALS
-assert "mod_host_id = remote_id" in GLOBALS
-money = GLOBALS[GLOBALS.index("func _update_money_mod("):GLOBALS.index("func RPC_mod_request_money(")]
-assert 'if _mod_host_is_modded() and Time.get_ticks_msec() >= money_mod_next_request_ms:' in money
-assert 'Network.send(1, self, "RPC_mod_request_money", [])' in money
-admin = GLOBALS[GLOBALS.index("func _admin_request_action("):GLOBALS.index("func RPC_mod_admin_action(")]
-assert "elif _mod_host_is_modded():" in admin
-assert 'Network.send(1, self, "RPC_mod_admin_action", [target_id, action])' in admin
-assert "pending_admin_action_name = action" in admin
-assert 'if pending_admin_action_name != "":' in GLOBALS
-assert 'Network.send(1, self, "RPC_mod_admin_action", [pending_admin_action_target, pending_admin_action_name])' in GLOBALS
+# No remote admin/money entry points, deferred requests or outbound mod RPCs.
+assert "RPC_mod_" not in GLOBALS
+assert "pending_admin_action" not in GLOBALS
+for name in ("_admin_button_pressed", "_admin_hotkey", "_host_admin_action",
+             "_update_money_mod", "_mod_grant_money", "_open_admin_menu"):
+    first = GLOBALS.split(f"func {name}(", 1)[1].splitlines()[1]
+    assert "!mod_session_active()" in first and "return" in first, name
+assert 'var admin_id: int = Network.steam_id' in GLOBALS
 
 # Unarmed punch: no object/effect spawner RPCs from a guest (1.0.8 host counts them as suspicion).
 bash = HUMAN[HUMAN.index("func start_bash_action("):HUMAN.index("func reset_blindfire(")]

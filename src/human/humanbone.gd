@@ -76,12 +76,15 @@ func _ready() -> void :
 
 func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE.SHARP, faulted_player_path: String = "", repeat: int = 2, causal_node_path: NodePath = NodePath("")):
 	if !human: return
-	if Globals.hp_mod_enabled and human.id == Network.steam_id: return
 	if human.protected: return
 	if !Globals.is_causal_node_valid(remote_id, causal_node_path, self): return
 
 	if human.is_vip:
 		amount *= 0.5
+
+	# Keep amount independent of protection for damage propagated to adjacent bones.
+	var effective_amount := Globals.mod_hit_damage(human, amount)
+	if effective_amount == 0.0 and Globals.mod_hp_mode(human.id) == Globals.HPMode.IMMORTAL: return
 
 	var faulted_player: Player = get_node_or_null(faulted_player_path)
 	var faulted_player_id: int = -1
@@ -89,8 +92,8 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 		faulted_player_id = faulted_player.id
 
 	var initial_blood = clamp(human.blood, 0, 100)
-	var blood_damage = (amount / damage_resistance) * blood_multiplier * 0.8
-	var body_damage = (amount / damage_resistance) * 0.1
+	var blood_damage = (effective_amount / damage_resistance) * blood_multiplier * 0.8
+	var body_damage = (effective_amount / damage_resistance) * 0.1
 	var just_severed: bool = false
 	var just_broke: bool = false
 	var head_crit: bool = true
