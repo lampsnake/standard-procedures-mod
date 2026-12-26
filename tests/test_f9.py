@@ -303,6 +303,8 @@ func run():
 	assert(melee_mod_enabled)
 	_update_mod_hud()
 	assert("Импульс" in mod_hud.text)
+	assert(mod_hud_panel.position.x == 12)
+	assert(mod_hud_panel.position.y + mod_hud_panel.size.y <= camera.get_viewport().get_visible_rect().size.y - 12)
 	key(KEY_F9)
 	assert(!_valid_mod_key("melee_mod_enabled", KEY_W, mod_keys))
 	var default_event = InputEventKey.new()

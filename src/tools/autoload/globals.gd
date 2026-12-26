@@ -111,6 +111,7 @@ var mod_tabs: TabBar
 var mod_slot_button: Button
 var mod_status: Label
 var mod_hud: Label
+var mod_hud_panel: PanelContainer
 var mod_notice := ""
 var mod_notice_until := 0
 var mod_refresh := 0
@@ -411,6 +412,69 @@ func _mod_button(parent: Control, title: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
+func _mod_button_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = border
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 5.0
+	style.content_margin_bottom = 5.0
+	return style
+
+func _mod_theme() -> Theme:
+	var theme := Theme.new()
+	theme.set_color("font_color", "Label", Color("dfe8f1"))
+	theme.set_font_size("font_size", "Label", 13)
+	theme.set_stylebox("normal", "Button", _mod_button_style(Color("1c2a36"), Color("3a4a59")))
+	theme.set_stylebox("hover", "Button", _mod_button_style(Color("243748"), Color("4fb3e8")))
+	theme.set_stylebox("pressed", "Button", _mod_button_style(Color("22506a"), Color("3d7a9e")))
+	theme.set_stylebox("disabled", "Button", _mod_button_style(Color("16212b"), Color("2c3a47")))
+	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme.set_color("font_color", "Button", Color("dfe8f1"))
+	theme.set_color("font_hover_color", "Button", Color.WHITE)
+	theme.set_color("font_pressed_color", "Button", Color.WHITE)
+	theme.set_color("font_disabled_color", "Button", Color("6f7d8b"))
+	theme.set_font_size("font_size", "Button", 12)
+	var tab_selected := StyleBoxFlat.new()
+	tab_selected.bg_color = Color("1d2e3c")
+	tab_selected.set_corner_radius_all(4)
+	tab_selected.content_margin_left = 10.0
+	tab_selected.content_margin_right = 10.0
+	tab_selected.content_margin_top = 5.0
+	tab_selected.content_margin_bottom = 5.0
+	var tab_idle := StyleBoxEmpty.new()
+	tab_idle.content_margin_left = 10.0
+	tab_idle.content_margin_right = 10.0
+	tab_idle.content_margin_top = 5.0
+	tab_idle.content_margin_bottom = 5.0
+	theme.set_stylebox("tab_selected", "TabBar", tab_selected)
+	theme.set_stylebox("tab_unselected", "TabBar", tab_idle)
+	theme.set_stylebox("tab_hovered", "TabBar", tab_idle)
+	theme.set_color("font_selected_color", "TabBar", Color.WHITE)
+	theme.set_color("font_unselected_color", "TabBar", Color("9fb0c0"))
+	theme.set_color("font_hovered_color", "TabBar", Color("dfe8f1"))
+	theme.set_font_size("font_size", "TabBar", 12)
+	var slider_bg := StyleBoxFlat.new()
+	slider_bg.bg_color = Color("314252")
+	slider_bg.set_corner_radius_all(2)
+	slider_bg.content_margin_top = 2.0
+	slider_bg.content_margin_bottom = 2.0
+	var slider_fill := StyleBoxFlat.new()
+	slider_fill.bg_color = Color("4fb3e8")
+	slider_fill.set_corner_radius_all(2)
+	slider_fill.content_margin_top = 2.0
+	slider_fill.content_margin_bottom = 2.0
+	theme.set_stylebox("slider", "HSlider", slider_bg)
+	theme.set_stylebox("grabber_area", "HSlider", slider_fill)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", slider_fill)
+	return theme
+
 func _build_mod_menu() -> void:
 	mod_layer = CanvasLayer.new()
 	mod_layer.layer = 130
@@ -418,6 +482,7 @@ func _build_mod_menu() -> void:
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.45)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	shade.theme = _mod_theme()
 	mod_layer.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
@@ -526,10 +591,29 @@ func _update_mod_hud() -> void:
 		var layer := CanvasLayer.new()
 		layer.layer = 128
 		add_child(layer)
+		mod_hud_panel = PanelContainer.new()
+		mod_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var panel_style := StyleBoxFlat.new()
+		panel_style.bg_color = Color(0.035, 0.055, 0.075, 0.78)
+		panel_style.border_width_left = 3
+		panel_style.border_color = Color("4fb3e8")
+		panel_style.set_corner_radius_all(6)
+		panel_style.content_margin_left = 10.0
+		panel_style.content_margin_right = 10.0
+		panel_style.content_margin_top = 7.0
+		panel_style.content_margin_bottom = 7.0
+		mod_hud_panel.add_theme_stylebox_override("panel", panel_style)
+		layer.add_child(mod_hud_panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 1)
+		mod_hud_panel.add_child(box)
+		var title := _make_cheat_label("SP MOD", 10, 2)
+		title.add_theme_color_override("font_color", Color("8fd3ff"))
+		box.add_child(title)
 		mod_hud = _make_cheat_label("", 15, 3)
-		mod_hud.position = Vector2(12, 10)
-		layer.add_child(mod_hud)
+		box.add_child(mod_hud)
 	mod_hud.visible = !hud_hidden and is_instance_valid(gamemode) and gamemode.is_inside_tree()
+	mod_hud_panel.visible = mod_hud.visible
 	var now := Time.get_ticks_msec()
 	if !mod_hud.visible or now < mod_refresh: return
 	mod_refresh = now + 150
@@ -553,7 +637,12 @@ func _update_mod_hud() -> void:
 	if mod_values.notices and now < mod_notice_until and mod_notice != "": lines.append(mod_notice)
 	mod_hud.text = "\n".join(lines)
 	mod_hud.add_theme_font_size_override("font_size", int(mod_values.size))
-	mod_hud.modulate = Color(MOD_COLORS[int(mod_values.color)], mod_values.alpha / 100.0)
+	mod_hud.add_theme_color_override("font_color", MOD_COLORS[int(mod_values.color)])
+	mod_hud_panel.modulate.a = mod_values.alpha / 100.0
+	# Compact HUD lives in the bottom-left corner and grows upward.
+	mod_hud_panel.reset_size()
+	var viewport_size := mod_hud_panel.get_viewport_rect().size
+	mod_hud_panel.position = Vector2(12, max(12.0, viewport_size.y - mod_hud_panel.size.y - 12.0))
 
 func mod_local_player(player_id: int) -> bool:
 	return player_id == Network.steam_id and mod_game_active()

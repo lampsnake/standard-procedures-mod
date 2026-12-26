@@ -33,10 +33,20 @@
   }
   /* HUD */
   .hud {
-    position: absolute; top: 12px; left: 12px;
+    position: absolute; bottom: 12px; left: 12px;
     font: 700 15px/1.45 "Segoe UI", Arial, sans-serif;
     color: #fff; text-shadow: 0 0 4px #000, 0 0 8px #000, 1px 1px 0 #000, -1px -1px 0 #000;
     letter-spacing: .01em;
+    background: rgba(9, 14, 19, .78);
+    border-left: 3px solid #4fb3e8;
+    border-radius: 6px;
+    padding: 7px 10px 7px 10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35);
+  }
+  .hud-title {
+    font: 600 10px/1.2 "Segoe UI", Arial, sans-serif;
+    letter-spacing: .12em; color: #8fd3ff; margin-bottom: 2px;
+    text-shadow: none;
   }
   .hud .tag { color: #fff; }
   .hud .dim { color: #b9c6d2; font-weight: 500; }
@@ -99,6 +109,7 @@
   <div class="stage">
     <section class="screen">
       <div class="hud">
+        <div class="hud-title">SP MOD</div>
         <div class="tag">Импульс</div>
         <div class="tag">Скорость</div>
         <div class="tag">Автоприцел</div>
@@ -110,7 +121,7 @@
         <div class="notice">Импульс включено</div>
       </div>
       <div class="crosshair"></div>
-      <div class="label">HUD в бою · верхний левый угол</div>
+      <div class="label">HUD в бою · нижний левый угол</div>
     </section>
 
     <section class="menu">
