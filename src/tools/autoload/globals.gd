@@ -111,6 +111,8 @@ var mod_tabs: TabBar
 var mod_slot_button: Button
 var mod_status: Label
 var mod_hud: Label
+var mod_metrics: Label
+var mod_notification: Label
 var mod_hud_panel: PanelContainer
 var mod_notice := ""
 var mod_notice_until := 0
@@ -429,13 +431,15 @@ func _mod_button_style(bg: Color, border: Color) -> StyleBoxFlat:
 
 func _mod_theme() -> Theme:
 	var theme := Theme.new()
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Segoe UI", "Arial"])
+	theme.default_font = font
 	theme.set_color("font_color", "Label", Color("dfe8f1"))
 	theme.set_font_size("font_size", "Label", 13)
 	theme.set_stylebox("normal", "Button", _mod_button_style(Color("1c2a36"), Color("3a4a59")))
 	theme.set_stylebox("hover", "Button", _mod_button_style(Color("243748"), Color("4fb3e8")))
 	theme.set_stylebox("pressed", "Button", _mod_button_style(Color("22506a"), Color("3d7a9e")))
 	theme.set_stylebox("disabled", "Button", _mod_button_style(Color("16212b"), Color("2c3a47")))
-	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	theme.set_color("font_color", "Button", Color("dfe8f1"))
 	theme.set_color("font_hover_color", "Button", Color.WHITE)
 	theme.set_color("font_pressed_color", "Button", Color.WHITE)
@@ -487,24 +491,29 @@ func _build_mod_menu() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	shade.add_child(panel)
-	panel.set_anchor_and_offset(SIDE_LEFT, 0.5, -320)
-	panel.set_anchor_and_offset(SIDE_RIGHT, 0.5, 320)
-	panel.set_anchor_and_offset(SIDE_TOP, 0.15, 0)
-	panel.set_anchor_and_offset(SIDE_BOTTOM, 0.85, 0)
+	panel.size = Vector2(620, 520)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("14202c")
 	style.set_content_margin_all(14)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(12)
+	style.set_border_width_all(1)
+	style.border_color = Color("2c3a47")
+	style.shadow_size = 12
+	style.shadow_color = Color(0, 0, 0, 0.35)
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	var toolbar := HBoxContainer.new()
+	toolbar.add_theme_constant_override("separation", 6)
 	box.add_child(toolbar)
 	mod_slot_button = _mod_button(toolbar, "Профиль 1", _next_profile)
 	_mod_button(toolbar, "Сохранить", _save_profile)
 	_mod_button(toolbar, "Загрузить", _load_profile)
 	_mod_button(toolbar, "Сброс", _reset_profile)
-	_mod_button(toolbar, "Закрыть", _set_mod_menu.bind(false))
+	var close := _mod_button(toolbar, "Закрыть", _set_mod_menu.bind(false))
+	close.add_theme_stylebox_override("normal", shade.theme.get_stylebox("pressed", "Button"))
 	mod_tabs = TabBar.new()
 	box.add_child(mod_tabs)
 	for title in MOD_TABS: mod_tabs.add_tab(title)
@@ -513,9 +522,13 @@ func _build_mod_menu() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
 	mod_rows = VBoxContainer.new()
+	mod_rows.add_theme_constant_override("separation", 8)
 	mod_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(mod_rows)
-	mod_status = _make_cheat_label("", 14, 2)
+	box.add_child(HSeparator.new())
+	mod_status = _make_cheat_label("", 12, 0)
+	mod_status.add_theme_color_override("font_color", Color("8f9ba8"))
+	mod_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(mod_status)
 	mod_tabs.tab_changed.connect(func(_index): scroll.scroll_vertical = 0; _refresh_mod_rows())
 
@@ -546,25 +559,34 @@ func _refresh_mod_rows() -> void:
 		mod_rows.remove_child(child)
 		child.queue_free()
 	var ids: Array = mod_favorites if mod_tabs.current_tab == 0 else MOD_TABS[mod_tabs.get_tab_title(mod_tabs.current_tab)]
-	if ids.is_empty(): mod_rows.add_child(_make_cheat_label("Нажмите ☆ рядом с настройкой", 16, 2))
+	if ids.is_empty(): mod_rows.add_child(_make_cheat_label("Нажмите ☆ рядом с настройкой", 13, 0))
 	for id in ids:
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.custom_minimum_size.y = 28
 		mod_rows.add_child(row)
-		_mod_button(row, "★" if id in mod_favorites else "☆", _favorite_mod.bind(id))
-		var title := _make_cheat_label(MOD_TITLES[id], 16, 2)
+		var star := _mod_button(row, "★" if id in mod_favorites else "☆", _favorite_mod.bind(id))
+		star.flat = true
+		star.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		star.add_theme_color_override("font_color", Color("ffd166"))
+		star.add_theme_font_size_override("font_size", 15)
+		star.custom_minimum_size.x = 18
+		var title := _make_cheat_label(MOD_TITLES[id], 13, 0)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(title)
 		if id in MOD_LIMITS:
 			var slider := HSlider.new()
 			slider.editable = observer_available or id not in ["distance", "opacity"]
-			slider.custom_minimum_size.x = 200
+			slider.custom_minimum_size.x = 150
 			slider.min_value = MOD_LIMITS[id][0]
 			slider.max_value = MOD_LIMITS[id][1]
 			slider.step = MOD_LIMITS[id][2]
 			slider.value = mod_values[id]
 			row.add_child(slider)
-			var label := _make_cheat_label(str(slider.value), 16, 2)
-			label.custom_minimum_size.x = 50
+			var label := _make_cheat_label(str(slider.value), 12, 0)
+			label.custom_minimum_size.x = 34
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			label.add_theme_color_override("font_color", Color("b9c6d2"))
 			row.add_child(label)
 			slider.value_changed.connect(_mod_slider.bind(id, label))
 		elif id in MOD_DEFAULTS:
@@ -584,7 +606,12 @@ func _refresh_mod_rows() -> void:
 			var host_only: bool = id in ["money_mod_enabled", "observer_enabled"]
 			toggle.disabled = !(mod_session_active() if host_only else mod_game_active()) or (id == "observer_enabled" and !observer_available)
 			if id == "money_mod_enabled" and !mod_session_active(): toggle.text = "Только ведущий"
-			toggle.custom_minimum_size.x = 140
+			toggle.custom_minimum_size.x = 92
+			if (hp_mode != HPMode.NORMAL if id == "hp_mod_enabled" else get(id)):
+				toggle.add_theme_stylebox_override("normal", _mod_button_style(Color("1f5a3f"), Color("2e8a5f")))
+				toggle.add_theme_color_override("font_color", Color("c9f5dd"))
+			else:
+				toggle.add_theme_color_override("font_color", Color("8f9ba8"))
 
 func _update_mod_hud() -> void:
 	if !mod_hud:
@@ -592,30 +619,47 @@ func _update_mod_hud() -> void:
 		layer.layer = 128
 		add_child(layer)
 		mod_hud_panel = PanelContainer.new()
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["Segoe UI", "Arial"])
+		font.font_weight = 600
+		mod_hud_panel.theme = Theme.new()
+		mod_hud_panel.theme.default_font = font
 		mod_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var panel_style := StyleBoxFlat.new()
 		panel_style.bg_color = Color(0.035, 0.055, 0.075, 0.78)
 		panel_style.border_width_left = 3
 		panel_style.border_color = Color("4fb3e8")
 		panel_style.set_corner_radius_all(6)
-		panel_style.content_margin_left = 10.0
+		panel_style.shadow_size = 6
+		panel_style.shadow_color = Color(0, 0, 0, 0.35)
+		panel_style.content_margin_left = 13.0
 		panel_style.content_margin_right = 10.0
 		panel_style.content_margin_top = 7.0
 		panel_style.content_margin_bottom = 7.0
 		mod_hud_panel.add_theme_stylebox_override("panel", panel_style)
 		layer.add_child(mod_hud_panel)
+		mod_hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		mod_hud_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		var box := VBoxContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_theme_constant_override("separation", 1)
 		mod_hud_panel.add_child(box)
-		var title := _make_cheat_label("SP MOD", 10, 2)
+		var title := _make_cheat_label("SP MOD", 10, 0)
 		title.add_theme_color_override("font_color", Color("8fd3ff"))
 		box.add_child(title)
-		mod_hud = _make_cheat_label("", 15, 3)
-		box.add_child(mod_hud)
-	mod_hud.visible = !hud_hidden and is_instance_valid(gamemode) and gamemode.is_inside_tree()
-	mod_hud_panel.visible = mod_hud.visible
+		mod_hud = _make_cheat_label("", 15, 1)
+		mod_metrics = _make_cheat_label("", 15, 1)
+		mod_notification = _make_cheat_label("", 15, 1)
+		mod_metrics.add_theme_color_override("font_color", Color("b9c6d2"))
+		mod_notification.add_theme_color_override("font_color", Color("9fe7c4"))
+		for label in [mod_hud, mod_metrics, mod_notification]:
+			box.add_child(label)
 	var now := Time.get_ticks_msec()
-	if !mod_hud.visible or now < mod_refresh: return
+	if hud_hidden or !is_instance_valid(gamemode) or !gamemode.is_inside_tree():
+		mod_hud_panel.hide()
+		mod_refresh = 0
+		return
+	if now < mod_refresh: return
 	mod_refresh = now + 150
 	var lines := PackedStringArray()
 	if mod_game_active():
@@ -626,6 +670,8 @@ func _update_mod_hud() -> void:
 			elif get(id): lines.append(MOD_TITLES[id])
 		if admin_menu_open: lines.append("Админка")
 		if observer_enabled: lines.append("Силуэты")
+	mod_hud.text = "\n".join(lines)
+	lines.clear()
 	if mod_values.fps: lines.append("%d FPS" % Engine.get_frames_per_second())
 	if mod_values.velocity:
 		var human = _get_local_human()
@@ -634,15 +680,16 @@ func _update_mod_hud() -> void:
 		var version := str(ProjectSettings.get_setting("application/config/version", ""))
 		if version != "": lines.append("v" + version)
 	if mod_values.latency and ping > 0: lines.append("%d мс" % ping)
-	if mod_values.notices and now < mod_notice_until and mod_notice != "": lines.append(mod_notice)
-	mod_hud.text = "\n".join(lines)
-	mod_hud.add_theme_font_size_override("font_size", int(mod_values.size))
+	mod_metrics.text = "\n".join(lines)
+	mod_notification.text = mod_notice if mod_values.notices and now < mod_notice_until else ""
+	for label in [mod_hud, mod_metrics, mod_notification]:
+		label.visible = !label.text.is_empty()
+		label.add_theme_font_size_override("font_size", int(mod_values.size))
+	mod_hud_panel.visible = mod_hud.visible or mod_metrics.visible or mod_notification.visible
 	mod_hud.add_theme_color_override("font_color", MOD_COLORS[int(mod_values.color)])
 	mod_hud_panel.modulate.a = mod_values.alpha / 100.0
-	# Compact HUD lives in the bottom-left corner and grows upward.
 	mod_hud_panel.reset_size()
-	var viewport_size := mod_hud_panel.get_viewport_rect().size
-	mod_hud_panel.position = Vector2(12, max(12.0, viewport_size.y - mod_hud_panel.size.y - 12.0))
+	mod_hud_panel.position = Vector2(12, mod_hud_panel.get_viewport_rect().size.y - mod_hud_panel.size.y - 12)
 
 func mod_local_player(player_id: int) -> bool:
 	return player_id == Network.steam_id and mod_game_active()

@@ -277,6 +277,8 @@ func run():
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var speed_button = mod_rows.get_child(0).get_child(-1)
+	assert(mod_status.get_parent().get_parent().size == Vector2(620, 520))
+	assert(mod_rows.get_child(0).get_child(1).get_theme_font_size("font_size") == 13)
 	click.position = speed_button.get_global_rect().get_center()
 	click.global_position = click.position
 	Input.parse_input_event(click)
@@ -304,7 +306,27 @@ func run():
 	_update_mod_hud()
 	assert("Импульс" in mod_hud.text)
 	assert(mod_hud_panel.position.x == 12)
-	assert(mod_hud_panel.position.y + mod_hud_panel.size.y <= camera.get_viewport().get_visible_rect().size.y - 12)
+	get_viewport().size = Vector2i(3440, 1440)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert(mod_hud_panel.get_rect().end.y == 1428)
+	assert(mod_hud.get_theme_constant("outline_size") <= 1)
+	var preview := OS.get_environment("SP_HUD_PREVIEW")
+	if preview:
+		get_viewport().render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		mod_values.fps = true
+		_mod_message("Импульс включено")
+		_update_mod_hud()
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().get_region(Rect2i(0, 1200, 320, 240)).save_png(preview + "-hud.png")
+		key(KEY_F9)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().get_region(Rect2i(1380, 430, 680, 580)).save_png(preview + "-menu.png")
+		key(KEY_ESCAPE)
+		mod_values.fps = false
+	get_viewport().size = Vector2i(1280, 720)
+	assert(mod_hud_panel.get_rect().end.y == 708)
 	key(KEY_F9)
 	assert(!_valid_mod_key("melee_mod_enabled", KEY_W, mod_keys))
 	var default_event = InputEventKey.new()
@@ -594,7 +616,8 @@ func _initialize():
 	create_timer(3).timeout.connect(quit.bind(1))
 """, encoding="utf-8")
     engine = Path(os.environ.get("GDRE_TOOLS") or ROOT / ".tools/gdre/gdre_tools.exe").resolve()
-    result = subprocess.run([engine, "--headless", "--script", path / "test.gd"], cwd=path,
+    display = ["--rendering-method", "gl_compatibility", "--minimized"] if os.getenv("SP_HUD_PREVIEW") else ["--headless"]
+    result = subprocess.run([engine, *display, "--script", path / "test.gd"], cwd=path,
                             capture_output=True, timeout=10)
     output = (result.stdout + result.stderr).decode("utf-8", "replace")
     assert result.returncode == 0 and "OK F9" in output and "ERROR:" not in output, output

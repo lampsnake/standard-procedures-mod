@@ -5,11 +5,11 @@
 
 ## 1. Где что лежит
 
-- Игра: `D:\Standard Procedures` (Standard Procedures 1.0.8, Godot 4.8, Steam-сборка FreeTP).
+- Игра: `D:\Standard Procedures` (Standard Procedures 1.0.9, Godot 4.8, Steam-сборка FreeTP).
 - Мод: `D:\Standard Procedures\ModDev` — git-репозиторий, ветка `main`.
 - GitHub: https://github.com/lampsnake/standard-procedures-mod
 - Оригинальный PCK: `D:\Standard Procedures\Standard_Procedures.pck.orig`
-  SHA-256 `5b502a374c48d76ccc5dea01ea95563ef97e12602e9d4f0d2c01aa4bf6e0a2b3`, 11 411 записей.
+  SHA-256 `b256999261cec8fd315f867d3aac7a3a93fd65f6c74556e9a167dc114d9fb26d`, 11 411 записей.
 - Резервная копия оригинала: `D:\Standard Procedures v1.0.8 by Pioneer\Standard_Procedures.1.0.8.orig.pck`.
 - Состояние установки: `D:\Standard Procedures\spmod_state.json` (`version`, `pck_sha256`).
 - Инструмент компиляции GDScript: `ModDev\.tools\gdre\gdre_tools.exe` (GDRE Tools 2.7.4).
@@ -80,13 +80,15 @@
 | 1.5.0 | F9-меню, профили, HP-режимы, настройки, силуэты | `667eaf2` / `d4905741…` |
 | 1.5.1 | локальные читы снова работают у гостя; деньги/админка только у ведущего; профили с дефолтными клавишами; лаунчер не откатывает версию | `c05448b` / PCK `2dcfda27…`, launcher `2e1eec13…` |
 | 1.5.2 | HUD — тёмная панель снизу слева; тёмная тема меню F9 | `e7b944c` / PCK `bae6688c…`, launcher `0771b1ab…` |
+| 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `0b33c691…` |
 
-Установленная игра: 1.5.2, PCK `bae6688c…`, состояние `1.5.2`,
-лаунчер `0771b1ab…`; `--update-only` вернул `UP_TO_DATE version=1.5.2`.
-До этого стоял 1.3.5 с состоянием `1.4.0`; релиз 1.5.0 на этом ПК
+Установленная игра: 1.6.0, PCK `0bca68ee…`, состояние `1.6.0`,
+лаунчер `0b33c691…`; база 1.0.9 `b2569992…`, `.pck.orig` заменён на чистую 1.0.9.
+Релиз 1.6.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0
+История: релиз 1.5.1 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.1,
+релиз 1.5.2 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.2.
+До 1.5.2 стоял 1.3.5 с состоянием `1.4.0`; релиз 1.5.0 на этом ПК
 не устанавливался — жалоба «чит пропал» пришла от друга на 1.5.0.
-Релиз 1.5.1: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.1
-Релиз 1.5.2: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.2
 
 ## 5. Античит и баны
 
@@ -173,6 +175,15 @@ python tests\test_release_assets.py
 - `test_updater.py` — дельта/полный/офлайн + сценарий «новее опубликованной» OK;
 - `test_release_assets.py` — v1.5.2 устанавливается из `release/`, SHA `bae6688c…`.
 
+Текущий прогон 1.6.0 (игра 1.0.9):
+- `test_f9.py`, `test_melee_x10.py`, `test_anticheat.py` — OK;
+- `test_overlay.py build/overlay` — все 13 файлов OK;
+- `test_pack.py` — 11 411 записей, 13 замен, SHA `0bca68ee…`;
+- `test_updater.py` — дельта/полный/офлайн + пересборка на другом PCK игры OK;
+- `test_release_assets.py` — v1.6.0 устанавливается из `release/`, SHA `0bca68ee…`;
+- мод-сборка 1.0.9 `--headless --quit` — код 0, в `godot.log` только штатное
+  предупреждение шейдера.
+
 HUD-превью: `ModDev/docs/hud-preview.html` — панель снизу слева, как в 1.5.2.
 Живой скриншот 1.5.1 подтвердил старую проблему: OCR нашёл «Импульс» и «ТОЧНОСТЬ»
 вверху слева, а не снизу. Новый HUD 1.5.2 вживую ещё не запускался: игра была открыта.
@@ -236,3 +247,54 @@ HUD-превью: `ModDev/docs/hud-preview.html` — панель снизу с�
 - что осталось незакрытым и какой следующий шаг.
 
 Не удалять старые записи: история нужна, даже если решение позже отменено.
+
+## 2026-12-27 — локальная 1.5.3, HUD и F9 по макету
+
+В `src/tools/autoload/globals.gd` HUD привязан к нижнему левому углу: раньше
+при смене разрешения позиция устаревала до обновления текста. Разделены цвета
+метрик, уведомлений и функций, изменены шрифт и обводка. F9 — 620×520 вместо
+70% высоты, сохранены клавиши. `tests/test_f9.py` проверяет 1280×720 → 3440×1440
+и обратно; `SP_HUD_PREVIEW` задаёт префикс двух PNG из Godot.
+Все семь тестов прошли, просмотрены `build/godot-{menu,hud}.png`.
+Установлен локальный PCK `14181d2456c6007949a64cb0a987bd45efca8a995ede2ceeb9e99d057f18678c`,
+сверен SHA, обновлён `spmod_state.json`, лаунчер прежний. Публикации не было.
+Вложение недоступно; далее сравнить с реальным матчем и проверить масштаб игры.
+
+## 2026-12-27 — живая проверка 1.5.3 в Practice
+
+Подтверждён установленный SHA `14181d24…`. В окне 1280×720 F9 открывается
+и закрывается, HUD в матче расположен в 12 пикселях от левого и нижнего краёв.
+Кадры в `build/live-menu153.png` и `build/match-hud153.png`: системный чат
+перекрывает HUD, в F9 видны чёрные контуры кнопок, треугольники ползунков
+и яркий разделитель. В godot.log ошибок на момент проверки нет.
+Код и установку не меняли. Далее устранить пересечение с чатом, проверить
+стили в игровой теме и повторить в 3440×1440 (пока только тестовый рендер).
+
+## 2026-12-27 — игра 1.0.9, релиз 1.6.0
+
+Цель: перейти на Standard Procedures 1.0.9 и выпустить версию, которая
+накатывается на текущий PCK игры без отдельной сборки под каждую версию.
+
+Решения:
+- 1.0.9 установлена в `D:\Standard Procedures`; чистый PCK сохранён как
+  `Standard_Procedures.pck.orig`, SHA-256
+  `b256999261cec8fd315f867d3aac7a3a93fd65f6c74556e9a167dc114d9fb26d`.
+- Старая 1.0.8 остаётся в `D:\Standard Procedures v1.0.8 by Pioneer`.
+- Сравнение 1.0.8/1.0.9: изменились 8 базовых скриптов, но в overlay входит
+  только `human/humanbone.gd`. В `src/human/humanbone.gd` перенесено условие
+  1.0.9 `if repeat > 1 and !severed`.
+- Универсальность не переписывали: `Updater.Run` уже берёт текущий PCK игры
+  как базу и пересобирает overlay; `test_updater.py` проверяет сценарий 4b
+  «игра обновилась, версия мода та же».
+- Полный PCK релиза: SHA `0bca68eeea1a8f38178dd955d51e2df6fef173bbd6c87aa23071d6e6c479fb28`,
+  321 056 234 байта, 11 411 записей.
+- Релиз 1.6.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0
+  (launcher SHA `0b33c691…`, overlay SHA `eade70aa…`).
+- В игру установлен PCK `0bca68ee…`, `spmod_state.json` = `1.6.0`.
+
+Проверено: overlay 13/13, pack/updater/release assets, F9/melee/anticheat,
+headless-запуск мод-сборки 1.0.9 с кодом 0.
+Не проверено вживую: Practice после 1.0.9 (меню F9, HUD, стрельба, импульсы,
+смена лобби) и установка лаунчером на чужом ПК. Следующий шаг — живой матч
+и проверка обновления через `SPModLauncher.exe`.
+

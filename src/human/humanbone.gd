@@ -176,7 +176,7 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 			Network.send(0, human, "RPC_sever_limb", [severing_group, faulted_player_id])
 
 	total_health = clamp((skin_health + bone_health) / 2.0, 0.0, 1.0)
-	if repeat > 1:
+	if repeat > 1 and !severed:
 		var bones = child_bones.duplicate()
 		if parent_bone:
 			bones.append(parent_bone)
