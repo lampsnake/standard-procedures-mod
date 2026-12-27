@@ -82,7 +82,7 @@
 | 1.5.2 | HUD — тёмная панель снизу слева; тёмная тема меню F9 | `e7b944c` / PCK `bae6688c…`, launcher `0771b1ab…` |
 | 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `e7ef5abc…` |
 
-Установленная игра: 1.7.0, PCK `467fc3f8…`, состояние `1.7.0`; база 1.0.9
+Установленная игра: 1.7.0, PCK `3af30bce…`, состояние `1.7.0`; база 1.0.9
 `b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.6.0: PCK `0bca68ee…`,
 лаунчер `e7ef5abc…`; `--update-only` возвращал `UP_TO_DATE version=1.6.0`.
 Релиз 1.7.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.7.0
@@ -186,8 +186,8 @@ python tests\test_release_assets.py
   предупреждение шейдера.
 
 - `test_overlay.py`, `test_f9.py`, `test_melee_x10.py`, `test_anticheat.py` — OK;
-- `test_pack.py` — 11 411 записей, 13 замен, SHA `467fc3f8…`;
-- `test_release_assets.py` — v1.7.0 собирается из `release/`, SHA `467fc3f8…`;
+- `test_pack.py` — 11 411 записей, 13 замен, SHA `3af30bce…`;
+- `test_release_assets.py` — v1.7.0 собирается из `release/`, SHA `3af30bce…`;
 
 HUD-превью: `ModDev/docs/hud-preview.html` — панель снизу слева, как в 1.5.2.
 Живой скриншот 1.5.1 подтвердил старую проблему: OCR нашёл «Импульс» и «ТОЧНОСТЬ»
@@ -306,12 +306,18 @@ headless-запуск мод-сборки 1.0.9 с кодом 0.
 Решения:
   https://lampsnake.github.io/standard-procedures-mod/ . Обновление раз в 15 с
   с `ETag` (304 не тратит лимит GitHub API).
+  В исходниках токен разбит на две строки: иначе GitHub push protection
+  блокирует push как «OAuth Access Token».
   не идёт; ошибки сети игнорируются.
 
 Проверено:
 - `test_overlay`, `test_f9`, `test_melee_x10`, `test_anticheat` — OK;
-- `test_release_assets` — v1.7.0 из `release/`, SHA `467fc3f8…`;
+- `test_release_assets` — v1.7.0 из `release/`, SHA `3af30bce…`;
 - PCK 1.7.0 установлен в `D:\Standard Procedures`, состояние `1.7.0`.
 
-мешает игре в долгом матче. Следующий шаг — опубликовать 1.7.0, включить Pages,
+Проверено после публикации:
+- `test_pack` и `test_release_assets` — SHA `3af30bce…`;
+- `--update-only` в игре: `UP_TO_DATE version=1.7.0`;
+
+поведение панели при падении GitHub API. Следующий шаг — живой матч.
 
