@@ -33,6 +33,8 @@ namespace SPMod
                     return UpdateOnly(args);
                 if (args.Length > 0 && args[0] == "--clean")
                     return CleanOnly(args);
+                if (args.Length > 0 && args[0] == "--stats")
+                    return StatsOnly();
                 return RunGui(args);
             }
             catch (Exception ex)
@@ -134,6 +136,24 @@ namespace SPMod
                 Console.WriteLine("CLEAN_FAIL " + ex.Message);
                 return 1;
             }
+        }
+
+        private static int StatsOnly()
+        {
+            TelemetrySnapshot snapshot = Telemetry.GetSnapshot();
+            if (!snapshot.Available)
+            {
+                Console.WriteLine("STATS_FAIL");
+                return 1;
+            }
+            Console.WriteLine("STATS downloads=" + snapshot.Downloads + " launches=" + snapshot.Launches
+                + " online=" + snapshot.OnlineCount + " users=" + snapshot.Users.Count);
+            foreach (TelemetryUser user in snapshot.Users)
+            {
+                Console.WriteLine("USER steam=" + user.SteamId + " name=" + user.Name + " mod=" + user.ModVersion
+                    + " game=" + user.GameVersion + " last=" + user.LastSeen + " in_game=" + user.InGame);
+            }
+            return 0;
         }
 
         private static void Progress(int percent, string message)

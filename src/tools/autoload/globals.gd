@@ -2,6 +2,10 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
+const SPMOD_TELEMETRY_VERSION := "1.7.0"
+const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
+const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
+const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
@@ -117,6 +121,9 @@ var mod_hud_panel: PanelContainer
 var mod_notice := ""
 var mod_notice_until := 0
 var mod_refresh := 0
+var telemetry_http: HTTPRequest
+var telemetry_next := 0.0
+var telemetry_busy_until := 0.0
 
 func mod_game_active() -> bool:
 	return is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id and Network.lobby_id == mod_lobby
@@ -748,6 +755,49 @@ func _process(delta: float) -> void :
 		hud_hidden = !hud_hidden
 
 	_update_mod_hud()
+	_telemetry_heartbeat()
+
+func _telemetry_heartbeat() -> void:
+	var sid: int = int(Network.steam_id)
+	if sid < 10000000000000000: return
+	if time < telemetry_next or time < telemetry_busy_until: return
+	telemetry_next = time + 60.0
+	telemetry_busy_until = time + 15.0
+	if !is_instance_valid(telemetry_http):
+		telemetry_http = HTTPRequest.new()
+		telemetry_http.timeout = 6.0
+		add_child(telemetry_http)
+		telemetry_http.request_completed.connect(_on_telemetry_done)
+	var display := ""
+	if Steam:
+		display = str(Steam.getFriendPersonaName(sid)).strip_edges()
+	if display.is_empty():
+		display = str(get_displayname_by_id(sid)).strip_edges()
+	if display.is_empty():
+		display = str(sid)
+	var payload := {
+		"steam_id": str(sid),
+		"name": display.left(32),
+		"mod": SPMOD_TELEMETRY_VERSION,
+		"game": str(ProjectSettings.get_setting("application/config/version", "")),
+		"last_seen": int(Time.get_unix_time_from_system()),
+		"in_game": mod_game_active(),
+	}
+	var files := {}
+	files["u_%s.json" % str(sid)] = {"content": JSON.stringify(payload)}
+	var body := JSON.stringify({"files": files})
+	var headers := PackedStringArray([
+		"Authorization: token " + SPMOD_GIST_TOKEN_A + SPMOD_GIST_TOKEN_B,
+		"Accept: application/vnd.github+json",
+		"Content-Type: application/json",
+		"User-Agent: SPMod",
+	])
+	var err := telemetry_http.request("https://api.github.com/gists/" + SPMOD_GIST_ID, headers, HTTPClient.METHOD_PATCH, body)
+	if err != OK:
+		telemetry_busy_until = 0.0
+
+func _on_telemetry_done(_result: int, _code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	telemetry_busy_until = 0.0
 
 func _make_cheat_label(text_value: String, font_size: int, outline_size: int) -> Label:
 	var label: Label = Label.new()

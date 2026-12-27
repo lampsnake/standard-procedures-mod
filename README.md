@@ -150,8 +150,7 @@ python tests\test_release_assets.py
 ## Структура
 
 - `src/` — изменённые `.gd`-скрипты мода
-- `launcher/` — исходники `SPModLauncher.exe` (WinForms-лаунчер, упаковщик PCK и
-  автообновление)
+- `launcher/` — исходники `SPModLauncher.exe` (WinForms-лаунчер, упаковщик PCK,
 - `tools/build_mod.ps1` — компиляция `src/**/*.gd` в `.gdc` (через `gdre_tools`) и сборка
   overlay в `build/overlay`
 - `tools/release.ps1` — выпуск релиза: сборка, PCK, `overlay.zip`, манифест, git-тег,

@@ -275,6 +275,8 @@ namespace SPMod
                 else
                     File.Move(newPck, pck);
                 WriteState(Path.Combine(gameDir, StateName), manifest.Version, Sha256(pck));
+                if (Telemetry.Enabled(manifestUrl))
+                    Telemetry.RecordDownload(manifest.Version, mode);
 
                 UpdateResult result = new UpdateResult();
                 result.Updated = true;

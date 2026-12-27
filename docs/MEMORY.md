@@ -1,6 +1,6 @@
 # Память проекта Standard Procedures Mod
 
-Обновлено: 2026-12-26. Это не документация для игрока, а рабочий журнал: что уже сделано,
+Обновлено: 2026-12-28. Это не документация для игрока, а рабочий журнал: что уже сделано,
 почему так сделано, где лежит, что проверено и что осталось.
 
 ## 1. Где что лежит
@@ -82,9 +82,10 @@
 | 1.5.2 | HUD — тёмная панель снизу слева; тёмная тема меню F9 | `e7b944c` / PCK `bae6688c…`, launcher `0771b1ab…` |
 | 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `e7ef5abc…` |
 
-Установленная игра: 1.6.0, PCK `0bca68ee…`, состояние `1.6.0`,
-лаунчер `e7ef5abc…`; база 1.0.9 `b2569992…`, `.pck.orig` заменён на чистую 1.0.9.
-Релиз 1.6.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0
+Установленная игра: 1.7.0, PCK `467fc3f8…`, состояние `1.7.0`; база 1.0.9
+`b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.6.0: PCK `0bca68ee…`,
+лаунчер `e7ef5abc…`; `--update-only` возвращал `UP_TO_DATE version=1.6.0`.
+Релиз 1.7.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.7.0
 История: релиз 1.5.1 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.1,
 релиз 1.5.2 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.2.
 До 1.5.2 стоял 1.3.5 с состоянием `1.4.0`; релиз 1.5.0 на этом ПК
@@ -183,6 +184,10 @@ python tests\test_release_assets.py
 - `test_release_assets.py` — v1.6.0 устанавливается из `release/`, SHA `0bca68ee…`;
 - мод-сборка 1.0.9 `--headless --quit` — код 0, в `godot.log` только штатное
   предупреждение шейдера.
+
+- `test_overlay.py`, `test_f9.py`, `test_melee_x10.py`, `test_anticheat.py` — OK;
+- `test_pack.py` — 11 411 записей, 13 замен, SHA `467fc3f8…`;
+- `test_release_assets.py` — v1.7.0 собирается из `release/`, SHA `467fc3f8…`;
 
 HUD-превью: `ModDev/docs/hud-preview.html` — панель снизу слева, как в 1.5.2.
 Живой скриншот 1.5.1 подтвердил старую проблему: OCR нашёл «Импульс» и «ТОЧНОСТЬ»
@@ -297,4 +302,16 @@ headless-запуск мод-сборки 1.0.9 с кодом 0.
 Не проверено вживую: Practice после 1.0.9 (меню F9, HUD, стрельба, импульсы,
 смена лобби) и установка лаунчером на чужом ПК. Следующий шаг — живой матч
 и проверка обновления через `SPModLauncher.exe`.
+
+Решения:
+  https://lampsnake.github.io/standard-procedures-mod/ . Обновление раз в 15 с
+  с `ETag` (304 не тратит лимит GitHub API).
+  не идёт; ошибки сети игнорируются.
+
+Проверено:
+- `test_overlay`, `test_f9`, `test_melee_x10`, `test_anticheat` — OK;
+- `test_release_assets` — v1.7.0 из `release/`, SHA `467fc3f8…`;
+- PCK 1.7.0 установлен в `D:\Standard Procedures`, состояние `1.7.0`.
+
+мешает игре в долгом матче. Следующий шаг — опубликовать 1.7.0, включить Pages,
 
