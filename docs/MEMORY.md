@@ -80,10 +80,10 @@
 | 1.5.0 | F9-меню, профили, HP-режимы, настройки, силуэты | `667eaf2` / `d4905741…` |
 | 1.5.1 | локальные читы снова работают у гостя; деньги/админка только у ведущего; профили с дефолтными клавишами; лаунчер не откатывает версию | `c05448b` / PCK `2dcfda27…`, launcher `2e1eec13…` |
 | 1.5.2 | HUD — тёмная панель снизу слева; тёмная тема меню F9 | `e7b944c` / PCK `bae6688c…`, launcher `0771b1ab…` |
-| 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `0b33c691…` |
+| 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `e7ef5abc…` |
 
 Установленная игра: 1.6.0, PCK `0bca68ee…`, состояние `1.6.0`,
-лаунчер `0b33c691…`; база 1.0.9 `b2569992…`, `.pck.orig` заменён на чистую 1.0.9.
+лаунчер `e7ef5abc…`; база 1.0.9 `b2569992…`, `.pck.orig` заменён на чистую 1.0.9.
 Релиз 1.6.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0
 История: релиз 1.5.1 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.1,
 релиз 1.5.2 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.2.
@@ -289,7 +289,7 @@ HUD-превью: `ModDev/docs/hud-preview.html` — панель снизу с�
 - Полный PCK релиза: SHA `0bca68eeea1a8f38178dd955d51e2df6fef173bbd6c87aa23071d6e6c479fb28`,
   321 056 234 байта, 11 411 записей.
 - Релиз 1.6.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0
-  (launcher SHA `0b33c691…`, overlay SHA `eade70aa…`).
+  (launcher SHA `e7ef5abc…`, overlay SHA `eade70aa…`).
 - В игру установлен PCK `0bca68ee…`, `spmod_state.json` = `1.6.0`.
 
 Проверено: overlay 13/13, pack/updater/release assets, F9/melee/anticheat,
