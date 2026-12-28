@@ -83,10 +83,12 @@
 | 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `e7ef5abc…` |
 | 1.8.0 | принудительное обновление: плашка «Обновите мод», кнопка «Скачать», блокировка старых функций | `45a59c9` / v1.8.0 / PCK `06c15e1b…` |
 | 1.8.1 | плашка модальная: клики мимо и ввод заблокированы, крестика нет | `74e5f9f` / v1.8.1 / PCK `16e4decb…` |
-| 1.8.2 | в главном меню версия мода и подсказка «F9 — HUD-меню» | v1.8.2 / PCK `a4bb69d1…` |
+| 1.8.2 | в главном меню версия мода и подсказка «F9 — HUD-меню» | `1d64039` / v1.8.2 / PCK `a4bb69d1…` |
+| 1.9.0 | обновление 1.9.0 | v1.9.0 / PCK `ac8ac23f…` |
 
-Установленная игра: 1.8.2, PCK `a4bb69d1…`, состояние `1.8.2`; база 1.0.9
-`b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.8.1: PCK `16e4decb…`.
+Установленная игра: 1.9.0, PCK `ac8ac23f…`, состояние `1.9.0`; база 1.0.9
+`b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.8.2: PCK `a4bb69d1…`.
+Релиз 1.9.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.9.0
 Релиз 1.8.2: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.8.2
 Релиз 1.8.1: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.8.1
 Релиз 1.8.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.8.0
@@ -310,8 +312,6 @@ headless-запуск мод-сборки 1.0.9 с кодом 0.
 и проверка обновления через `SPModLauncher.exe`.
 
 Решения:
-  https://lampsnake.github.io/standard-procedures-mod/ . Обновление раз в 15 с
-  с `ETag` (304 не тратит лимит GitHub API).
   В исходниках токен разбит на две строки: иначе GitHub push protection
   блокирует push как «OAuth Access Token».
   не идёт; ошибки сети игнорируются.

@@ -2,7 +2,7 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const SPMOD_TELEMETRY_VERSION := "1.8.2"
+const SPMOD_TELEMETRY_VERSION := "1.9.0"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"

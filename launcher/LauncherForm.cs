@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -19,8 +18,6 @@ namespace SPMod
         private readonly Label statusLabel;
         private readonly ProgressBar progressBar;
         private readonly Label versionLabel;
-        private readonly Label statsLabel;
-        private readonly Timer statsTimer;
         private readonly Button playButton;
         private readonly Button updateButton;
         private readonly Button closeButton;
@@ -28,7 +25,6 @@ namespace SPMod
         private UpdateResult availableUpdate;
         private bool checking;
         private bool installing;
-        private bool statsLoading;
 
         public LauncherForm(string gameDir, string manifestUrl, bool noLaunch)
         {
@@ -37,7 +33,7 @@ namespace SPMod
             this.noLaunch = noLaunch;
 
             Text = "Standard Procedures — лаунчер мода";
-            ClientSize = new Size(500, 270);
+            ClientSize = new Size(500, 236);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -54,44 +50,33 @@ namespace SPMod
             progressBar.Visible = false;
 
             versionLabel = new Label();
-            versionLabel.SetBounds(16, 70, 468, 94);
+            versionLabel.SetBounds(16, 70, 468, 104);
             versionLabel.AutoEllipsis = true;
             versionLabel.Text = "";
 
-            statsLabel = new Label();
-            statsLabel.SetBounds(16, 168, 468, 44);
-            statsLabel.AutoEllipsis = true;
-            statsLabel.Text = "Статистика: загрузка...";
-
             playButton = new Button();
-            playButton.SetBounds(16, 224, 150, 30);
+            playButton.SetBounds(16, 190, 150, 30);
             playButton.Text = "Играть";
             playButton.Click += delegate { LaunchOrClose(); };
 
             updateButton = new Button();
-            updateButton.SetBounds(180, 224, 190, 30);
+            updateButton.SetBounds(180, 190, 190, 30);
             updateButton.Text = "Проверить обновление";
             updateButton.Click += delegate { OnUpdateButton(); };
 
             closeButton = new Button();
-            closeButton.SetBounds(384, 224, 100, 30);
+            closeButton.SetBounds(384, 190, 100, 30);
             closeButton.Text = "Закрыть";
             closeButton.Click += delegate { Close(); };
-
-            statsTimer = new Timer();
-            statsTimer.Interval = 30000;
-            statsTimer.Tick += delegate { RefreshStats(); };
 
             Controls.Add(statusLabel);
             Controls.Add(progressBar);
             Controls.Add(versionLabel);
-            Controls.Add(statsLabel);
             Controls.Add(playButton);
             Controls.Add(updateButton);
             Controls.Add(closeButton);
 
-            Shown += delegate { CheckForUpdates(); RefreshStats(); statsTimer.Start(); };
-            FormClosed += delegate { statsTimer.Stop(); };
+            Shown += delegate { CheckForUpdates(); };
         }
 
         private bool CanPlay()
@@ -249,63 +234,6 @@ namespace SPMod
             }
             Environment.ExitCode = 0;
             Close();
-        }
-
-        private void RefreshStats()
-        {
-            if (statsLoading || IsDisposed)
-                return;
-            statsLoading = true;
-            Task<TelemetrySnapshot> task = Task.Run(delegate()
-            {
-                return Telemetry.GetSnapshot();
-            });
-            task.ContinueWith(delegate(Task<TelemetrySnapshot> finished)
-            {
-                OnUi(delegate { HandleStats(finished); });
-            });
-        }
-
-        private void HandleStats(Task<TelemetrySnapshot> finished)
-        {
-            if (IsDisposed)
-                return;
-            statsLoading = false;
-            if (finished.IsFaulted || finished.Result == null || !finished.Result.Available)
-            {
-                statsLabel.Text = "Статистика: недоступна";
-                return;
-            }
-            TelemetrySnapshot snapshot = finished.Result;
-            long now = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
-            List<string> names = new List<string>();
-            foreach (TelemetryUser user in snapshot.Users)
-            {
-                if (!Telemetry.IsOnline(user, now))
-                    continue;
-                string name = string.IsNullOrEmpty(user.Name) ? user.SteamId : user.Name;
-                if (!names.Contains(name))
-                    names.Add(name);
-            }
-            string online;
-            if (snapshot.OnlineCount == 0)
-            {
-                online = "никого";
-            }
-            else if (names.Count == 0)
-            {
-                online = snapshot.OnlineCount.ToString();
-            }
-            else
-            {
-                int shown = Math.Min(3, names.Count);
-                string list = string.Join(", ", names.GetRange(0, shown).ToArray());
-                if (names.Count > shown)
-                    list += " +" + (names.Count - shown);
-                online = snapshot.OnlineCount + " — " + list;
-            }
-            statsLabel.Text = "Скачано: " + snapshot.Downloads + " • Запусков: " + snapshot.Launches
-                + "\nСейчас в игре: " + online;
         }
 
         private void ReportProgress(int percent, string message)

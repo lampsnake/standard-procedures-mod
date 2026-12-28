@@ -19,6 +19,8 @@ namespace SPMod
         {
             try
             {
+                if (args.Length > 0 && (args[0] == "--remote-once" || args[0] == "--remote-install" || args[0] == "--remote-uninstall"))
+                    return Remote.Run(args);
                 if (args.Length > 0 && args[0] == "--pack")
                 {
                     if (args.Length != 4)
