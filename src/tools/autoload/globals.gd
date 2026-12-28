@@ -2,7 +2,7 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const SPMOD_TELEMETRY_VERSION := "1.8.1"
+const SPMOD_TELEMETRY_VERSION := "1.8.2"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
@@ -138,6 +138,9 @@ var mod_update_root: Control
 var mod_update_subtitle: Label
 var mod_update_status: Label
 var mod_update_button: Button
+var mod_menu_hint_layer: CanvasLayer
+var mod_menu_hint_panel: PanelContainer
+var mod_menu_hint_label: Label
 
 func mod_game_active() -> bool:
 	return !mod_update_blocking and is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id and Network.lobby_id == mod_lobby
@@ -770,6 +773,7 @@ func _process(delta: float) -> void :
 		hud_hidden = !hud_hidden
 
 	_update_mod_hud()
+	_update_main_menu_hint()
 	_mod_update_check_process()
 	_telemetry_heartbeat()
 
@@ -948,6 +952,46 @@ func _build_update_banner() -> void:
 	box.add_child(row)
 	mod_update_button = _mod_button(row, "Скачать", _start_mod_update)
 	mod_update_button.custom_minimum_size = Vector2(150, 34)
+
+func _update_main_menu_hint() -> void:
+	if !is_instance_valid(main) or !is_instance_valid(main.main_menu): return
+	var show: bool = main.main_menu.visible and !mod_menu_open
+	if show and !is_instance_valid(mod_menu_hint_layer): _build_main_menu_hint()
+	if !is_instance_valid(mod_menu_hint_layer): return
+	mod_menu_hint_layer.visible = show
+	if !show: return
+	mod_menu_hint_label.text = "Мод v%s   •   F9 — HUD-меню" % SPMOD_TELEMETRY_VERSION
+	mod_menu_hint_label.reset_size()
+	mod_menu_hint_panel.reset_size()
+	var view := mod_menu_hint_panel.get_viewport_rect().size
+	mod_menu_hint_panel.position = Vector2(12, view.y - mod_menu_hint_panel.size.y - 12)
+
+func _build_main_menu_hint() -> void:
+	mod_menu_hint_layer = CanvasLayer.new()
+	mod_menu_hint_layer.layer = 70
+	add_child(mod_menu_hint_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = _mod_theme()
+	mod_menu_hint_layer.add_child(root)
+	mod_menu_hint_panel = PanelContainer.new()
+	mod_menu_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.13, 0.17, 0.88)
+	style.border_color = Color("2c3a47")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 7.0
+	style.content_margin_bottom = 7.0
+	mod_menu_hint_panel.add_theme_stylebox_override("panel", style)
+	root.add_child(mod_menu_hint_panel)
+	mod_menu_hint_label = _make_cheat_label("", 14, 1)
+	mod_menu_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mod_menu_hint_label.add_theme_color_override("font_color", Color("b9d8ec"))
+	mod_menu_hint_panel.add_child(mod_menu_hint_label)
 
 func _mod_game_dir() -> String:
 	return OS.get_executable_path().get_base_dir()
