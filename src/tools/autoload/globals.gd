@@ -2,7 +2,7 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const SPMOD_TELEMETRY_VERSION := "1.8.0"
+const SPMOD_TELEMETRY_VERSION := "1.8.1"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
@@ -891,6 +891,7 @@ func _show_update_banner() -> void:
 	if !is_instance_valid(mod_update_layer): _build_update_banner()
 	mod_update_layer.visible = true
 	mod_update_subtitle.text = "Установлена версия %s, доступна %s." % [SPMOD_TELEMETRY_VERSION, mod_latest_version]
+	if is_instance_valid(mod_update_button): mod_update_button.call_deferred("grab_focus")
 	if !mod_update_busy:
 		mod_update_status.text = "Старая версия отключена. Нажмите «Скачать» — мод обновится, игра перезапустится."
 		mod_update_button.text = "Скачать"
@@ -902,9 +903,14 @@ func _build_update_banner() -> void:
 	add_child(mod_update_layer)
 	mod_update_root = Control.new()
 	mod_update_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mod_update_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mod_update_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	mod_update_root.theme = _mod_theme()
 	mod_update_layer.add_child(mod_update_root)
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.03, 0.05, 0.55)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mod_update_root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
