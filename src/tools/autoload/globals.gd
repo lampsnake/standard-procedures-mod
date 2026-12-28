@@ -2,10 +2,13 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const SPMOD_TELEMETRY_VERSION := "1.7.0"
+const SPMOD_TELEMETRY_VERSION := "1.8.0"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
+const SPMOD_GIST_URL := "https://api.github.com/gists/049ad53f3f33579951fb2f79712db0e0"
+const SPMOD_LAUNCHER_URL := "https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/SPModLauncher.exe"
+const SPMOD_MANIFEST_URL := "https://github.com/lampsnake/standard-procedures-mod/releases/latest/download/manifest.json"
 
 enum ACTION_TYPE{KILL, HEADSHOT, ARREST, LOOT, SPENDING, HEAL, GENEROSITY, TALKING, INNOCENT, HOLD_DUFFEL, HOLD_HWALLET, PULL_PIN, HURT, USE_STIM, USE_BEER}
 var logged_actions: Dictionary[int, Dictionary] = {}
@@ -124,9 +127,20 @@ var mod_refresh := 0
 var telemetry_http: HTTPRequest
 var telemetry_next := 0.0
 var telemetry_busy_until := 0.0
+var mod_latest_version := ""
+var mod_update_blocking := false
+var mod_update_check_http: HTTPRequest
+var mod_update_download_http: HTTPRequest
+var mod_update_next := 0.0
+var mod_update_busy := false
+var mod_update_layer: CanvasLayer
+var mod_update_root: Control
+var mod_update_subtitle: Label
+var mod_update_status: Label
+var mod_update_button: Button
 
 func mod_game_active() -> bool:
-	return is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id and Network.lobby_id == mod_lobby
+	return !mod_update_blocking and is_instance_valid(gamemode) and gamemode.is_inside_tree() and gamemode.get_instance_id() == mod_game_id and Network.lobby_id == mod_lobby
 
 func mod_session_active() -> bool:
 	return mod_game_active() and Network.is_host and mod_host
@@ -267,6 +281,7 @@ func _valid_mod_key(id: String, code: int, keys: Dictionary) -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if mod_update_blocking: return
 	if !(event is InputEventKey) or !event.pressed or event.echo: return
 	var code: int = event.keycode
 	if code == KEY_F9 or (mod_menu_open and code == KEY_ESCAPE):
@@ -755,6 +770,7 @@ func _process(delta: float) -> void :
 		hud_hidden = !hud_hidden
 
 	_update_mod_hud()
+	_mod_update_check_process()
 	_telemetry_heartbeat()
 
 func _telemetry_heartbeat() -> void:
@@ -798,6 +814,205 @@ func _telemetry_heartbeat() -> void:
 
 func _on_telemetry_done(_result: int, _code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	telemetry_busy_until = 0.0
+
+func _mod_update_check_process() -> void:
+	if DisplayServer.get_name() == "headless": return
+	if int(Network.steam_id) < 10000000000000000: return
+	if time < mod_update_next: return
+	mod_update_next = time + 60.0
+	if !is_instance_valid(mod_update_check_http):
+		mod_update_check_http = HTTPRequest.new()
+		mod_update_check_http.timeout = 6.0
+		add_child(mod_update_check_http)
+		mod_update_check_http.request_completed.connect(_on_mod_update_check_done)
+	var headers := PackedStringArray([
+		"Authorization: token " + SPMOD_GIST_TOKEN_A + SPMOD_GIST_TOKEN_B,
+		"Accept: application/vnd.github+json",
+		"User-Agent: SPMod",
+	])
+	if mod_update_check_http.request(SPMOD_GIST_URL, headers, HTTPClient.METHOD_GET) != OK:
+		mod_update_next = time + 15.0
+
+func _on_mod_update_check_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		mod_update_next = time + 30.0
+		return
+	var root = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(root) != TYPE_DICTIONARY:
+		mod_update_next = time + 30.0
+		return
+	var files = root.get("files", {})
+	if typeof(files) != TYPE_DICTIONARY:
+		mod_update_next = time + 30.0
+		return
+	var meta_file = files.get("meta.json", {})
+	if typeof(meta_file) != TYPE_DICTIONARY:
+		mod_update_next = time + 30.0
+		return
+	var meta = JSON.parse_string(str(meta_file.get("content", "")))
+	if typeof(meta) != TYPE_DICTIONARY:
+		mod_update_next = time + 30.0
+		return
+	var latest := str(meta.get("latest_version", "")).strip_edges()
+	if latest.is_empty():
+		mod_update_next = time + 30.0
+		return
+	mod_latest_version = latest
+	mod_update_next = time + 300.0
+	_apply_mod_update_state()
+
+func _version_tuple(value: String) -> Array:
+	var parts := value.strip_edges().trim_prefix("v").split(".")
+	var out := [0, 0, 0]
+	for i in range(min(3, parts.size())):
+		out[i] = int(parts[i])
+	return out
+
+func _mod_version_older(current: String, latest: String) -> bool:
+	if latest.is_empty(): return false
+	var a := _version_tuple(current)
+	var b := _version_tuple(latest)
+	for i in range(3):
+		if a[i] != b[i]: return a[i] < b[i]
+	return false
+
+func _apply_mod_update_state() -> void:
+	var outdated := _mod_version_older(SPMOD_TELEMETRY_VERSION, mod_latest_version)
+	if outdated:
+		var changed := !mod_update_blocking
+		mod_update_blocking = true
+		_show_update_banner()
+		if changed: print("ModUpdate: outdated ", SPMOD_TELEMETRY_VERSION, " -> ", mod_latest_version)
+	elif mod_update_blocking:
+		mod_update_blocking = false
+		if is_instance_valid(mod_update_layer): mod_update_layer.visible = false
+
+func _show_update_banner() -> void:
+	if !is_instance_valid(mod_update_layer): _build_update_banner()
+	mod_update_layer.visible = true
+	mod_update_subtitle.text = "Установлена версия %s, доступна %s." % [SPMOD_TELEMETRY_VERSION, mod_latest_version]
+	if !mod_update_busy:
+		mod_update_status.text = "Старая версия отключена. Нажмите «Скачать» — мод обновится, игра перезапустится."
+		mod_update_button.text = "Скачать"
+		mod_update_button.disabled = false
+
+func _build_update_banner() -> void:
+	mod_update_layer = CanvasLayer.new()
+	mod_update_layer.layer = 90
+	add_child(mod_update_layer)
+	mod_update_root = Control.new()
+	mod_update_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mod_update_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mod_update_root.theme = _mod_theme()
+	mod_update_layer.add_child(mod_update_root)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mod_update_root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(560, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("24181c")
+	style.set_border_width_all(2)
+	style.border_color = Color("e0705a")
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(18)
+	style.shadow_size = 14
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var title := _make_cheat_label("Обновите мод", 22, 2)
+	title.add_theme_color_override("font_color", Color("ffb4a2"))
+	box.add_child(title)
+	mod_update_subtitle = _make_cheat_label("", 14, 1)
+	mod_update_subtitle.custom_minimum_size = Vector2(520, 0)
+	mod_update_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(mod_update_subtitle)
+	mod_update_status = _make_cheat_label("", 12, 0)
+	mod_update_status.custom_minimum_size = Vector2(520, 0)
+	mod_update_status.add_theme_color_override("font_color", Color("b9c6d3"))
+	mod_update_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(mod_update_status)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(row)
+	mod_update_button = _mod_button(row, "Скачать", _start_mod_update)
+	mod_update_button.custom_minimum_size = Vector2(150, 34)
+
+func _mod_game_dir() -> String:
+	return OS.get_executable_path().get_base_dir()
+
+func _mod_launcher_path() -> String:
+	return _mod_game_dir().path_join("SPModLauncher.exe")
+
+func _start_mod_update() -> void:
+	if mod_update_busy or !mod_update_blocking: return
+	mod_update_busy = true
+	mod_update_button.disabled = true
+	mod_update_button.text = "Скачиваю..."
+	mod_update_status.text = "Скачиваю свежий лаунчер..."
+	if !is_instance_valid(mod_update_download_http):
+		mod_update_download_http = HTTPRequest.new()
+		mod_update_download_http.timeout = 20.0
+		add_child(mod_update_download_http)
+		mod_update_download_http.request_completed.connect(_on_mod_update_download_done)
+	if mod_update_download_http.request(SPMOD_LAUNCHER_URL) != OK:
+		_finish_mod_update_fail("Не удалось начать загрузку. Попробуйте ещё раз.")
+
+func _on_mod_update_download_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var ok := result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300 and body.size() > 10000
+	if ok:
+		var file := FileAccess.open(_mod_launcher_path(), FileAccess.WRITE)
+		if file:
+			file.store_buffer(body)
+			file.close()
+		elif !FileAccess.file_exists(_mod_launcher_path()):
+			ok = false
+	if !ok:
+		if !FileAccess.file_exists(_mod_launcher_path()):
+			_finish_mod_update_fail("Не удалось скачать лаунчер. Проверьте интернет и попробуйте ещё раз.")
+			return
+	_launch_update_restart()
+
+func _launch_update_restart() -> void:
+	var script_path := _mod_game_dir().path_join("spmod_update.cmd")
+	var pid := OS.get_process_id()
+	var lines := PackedStringArray([
+		"@echo off",
+		"setlocal",
+		":wait",
+		"tasklist /FI \"PID eq " + str(pid) + "\" 2>nul | find \"" + str(pid) + "\" >nul",
+		"if errorlevel 1 goto run",
+		"timeout /t 1 /nobreak >nul",
+		"goto wait",
+		":run",
+		"\"%~dp0SPModLauncher.exe\" --update-only --manifest \"" + SPMOD_MANIFEST_URL + "\" --game-dir \"%~dp0.\"",
+		"start \"\" \"%~dp0Standard_Procedures.exe\"",
+		"exit /b",
+	])
+	var file := FileAccess.open(script_path, FileAccess.WRITE)
+	if file == null:
+		_finish_mod_update_fail("Не удалось записать скрипт обновления. Откройте SPModLauncher.exe вручную.")
+		return
+	file.store_string("\r\n".join(lines) + "\r\n")
+	file.close()
+	var cmd_path := "\"%s\"" % script_path.replace("/", "\\")
+	var child := OS.create_process("cmd.exe", ["/c", cmd_path])
+	if child == 0:
+		_finish_mod_update_fail("Не удалось запустить обновление. Откройте SPModLauncher.exe вручную.")
+		return
+	mod_update_status.text = "Устанавливаю обновление и перезапускаю игру..."
+	get_tree().quit()
+
+func _finish_mod_update_fail(message: String) -> void:
+	mod_update_busy = false
+	mod_update_button.disabled = false
+	mod_update_button.text = "Скачать"
+	mod_update_status.text = message
 
 func _make_cheat_label(text_value: String, font_size: int, outline_size: int) -> Label:
 	var label: Label = Label.new()

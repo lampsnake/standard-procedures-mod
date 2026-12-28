@@ -81,11 +81,14 @@
 | 1.5.1 | локальные читы снова работают у гостя; деньги/админка только у ведущего; профили с дефолтными клавишами; лаунчер не откатывает версию | `c05448b` / PCK `2dcfda27…`, launcher `2e1eec13…` |
 | 1.5.2 | HUD — тёмная панель снизу слева; тёмная тема меню F9 | `e7b944c` / PCK `bae6688c…`, launcher `0771b1ab…` |
 | 1.6.0 | игра 1.0.9; перенос правки `humanbone.gd`; релиз | v1.6.0 / PCK `0bca68ee…`, launcher `e7ef5abc…` |
+| 1.8.0 | принудительное обновление: плашка «Обновите мод», кнопка «Скачать», блокировка старых функций | v1.8.0 / PCK `06c15e1b…` |
 
-Установленная игра: 1.7.0, PCK `3af30bce…`, состояние `1.7.0`; база 1.0.9
-`b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.6.0: PCK `0bca68ee…`,
-лаунчер `e7ef5abc…`; `--update-only` возвращал `UP_TO_DATE version=1.6.0`.
-Релиз 1.7.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.7.0
+Установленная игра: 1.8.0, PCK `06c15e1b…`, состояние `1.8.0`; база 1.0.9
+`b2569992…`, `.pck.orig` — чистая 1.0.9. До этого стояла 1.7.0: PCK `3af30bce…`,
+лаунчер `54117234…`; `--update-only` возвращал `UP_TO_DATE version=1.7.0`.
+Релиз 1.8.0: https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.8.0
+История: 1.7.0 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.7.0,
+1.6.0 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.6.0.
 История: релиз 1.5.1 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.1,
 релиз 1.5.2 — https://github.com/lampsnake/standard-procedures-mod/releases/tag/v1.5.2.
 До 1.5.2 стоял 1.3.5 с состоянием `1.4.0`; релиз 1.5.0 на этом ПК
@@ -320,4 +323,24 @@ headless-запуск мод-сборки 1.0.9 с кодом 0.
 - `--update-only` в игре: `UP_TO_DATE version=1.7.0`;
 
 поведение панели при падении GitHub API. Следующий шаг — живой матч.
+
+## 2026-12-28 — 1.8.0: принудительное обновление
+
+Цель: старые версии мода должны ломаться без обновления; при входе — плашка
+«Обновите мод» с кнопкой «Скачать».
+
+Решения:
+  5 минут. Если версия мода старше — `mod_update_blocking = true`: `mod_game_active()`
+  возвращает false (все функции мода выключены), `player.gd` блокирует ввод и
+  показывает курсор; посередине экрана — плашка «Обновите мод» с версиями и кнопкой.
+- Кнопка «Скачать» скачивает свежий `SPModLauncher.exe` из latest-релиза, пишет
+  `spmod_update.cmd`, закрывает игру; скрипт ждёт PID игры, запускает
+  `SPModLauncher.exe --update-only ... --game-dir "%~dp0."` и перезапускает игру.
+- В старых версиях до 1.8.0 проверки нет; удалённо сломать уже установленную старую
+  копию нельзя, пока пользователь один раз не обновится. После 1.8.0 ломаются все
+  следующие старые версии.
+
+Проверено:
+- `test_overlay`, `test_f9`, `test_melee_x10`, `test_anticheat`, `test_pack`,
+  `test_release_assets` для 1.8.0 (PCK `06c15e1b…`).
 

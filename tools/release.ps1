@@ -58,6 +58,23 @@ Move-Item -LiteralPath $zipTmp -Destination $overlayZip -Force
 
 Copy-Item -LiteralPath $launcherExe -Destination $assetExe -Force
 
+function Update-GistLatest([string]$Version) {
+    $gistId = '049ad53f3f33579951fb2f79712db0e0'
+    $g = & gh api "/gists/$gistId" | ConvertFrom-Json
+    $meta = $g.files.'meta.json'.content | ConvertFrom-Json
+    $meta | Add-Member -NotePropertyName latest_version -NotePropertyValue $Version -Force
+    $content = $meta | ConvertTo-Json -Compress
+    $payload = @{ files = @{ 'meta.json' = @{ content = $content } } } | ConvertTo-Json -Depth 6 -Compress
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("spmod_gist_" + [guid]::NewGuid().ToString('N') + '.json')
+    [IO.File]::WriteAllText($tmp, $payload, (New-Object Text.UTF8Encoding($false)))
+    try {
+        & gh api --method PATCH "/gists/$gistId" --input $tmp | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'gh api PATCH gist failed' }
+    } finally {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Get-Sha256([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
@@ -109,6 +126,7 @@ if (-not $SkipPublish -and -not $SkipGit) {
     & gh release create "v$Version" $manifestPath $overlayZip $pck $assetExe `
         --repo lampsnake/standard-procedures-mod --title "v$Version" --notes-file $notesPath --latest
     if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+    Update-GistLatest $Version
 }
 
 Write-Host 'done'

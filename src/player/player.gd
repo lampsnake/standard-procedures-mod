@@ -79,7 +79,7 @@ func _on_focus_changed(control: Control) -> void :
 
 func _input(event: InputEvent) -> void :
 	if !Network.is_authority(self): return
-	if Globals.mod_menu_open:
+	if Globals.mod_menu_open or Globals.mod_update_blocking:
 		input_mouse_motion = Vector2.ZERO
 		return
 	if !avatar: return
@@ -147,7 +147,7 @@ func _physics_process(delta: float) -> void :
 	if !Network.is_authority(self): return
 
 	# Input edges from the closing click/Esc can still be visible on the next physics tick.
-	var menu_blocked: bool = Globals.mod_menu_open or Engine.get_physics_frames() <= Globals.mod_closed_frame + 1
+	var menu_blocked: bool = Globals.mod_menu_open or Globals.mod_update_blocking or Engine.get_physics_frames() <= Globals.mod_closed_frame + 1
 	if !menu_blocked and Input.is_action_just_pressed("menu") and !is_typing and !admin_menu_active:
 		pause_menu.visible = !pause_menu.visible
 	if !is_instance_valid(avatar):
@@ -338,7 +338,7 @@ func _physics_process(delta: float) -> void :
 	var final_mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(avatar) and (avatar is Human or avatar is Cinecam):
 		final_mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if Globals.mod_menu_open or Globals.admin_menu_open or pause_menu.visible or Input.is_action_pressed("show_inventory") or buy_menu_active or admin_menu_active:
+		if Globals.mod_menu_open or Globals.mod_update_blocking or Globals.admin_menu_open or pause_menu.visible or Input.is_action_pressed("show_inventory") or buy_menu_active or admin_menu_active:
 			final_mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if avatar is Human and avatar.free_mouse_override:
 			final_mouse_mode = Input.MOUSE_MODE_VISIBLE
