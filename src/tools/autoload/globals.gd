@@ -2,7 +2,8 @@ extends Node
 
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
-const SPMOD_TELEMETRY_VERSION := "1.9.0"
+const MOD_GIVE_LIMIT := 20
+const SPMOD_TELEMETRY_VERSION := "1.10.0"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
@@ -63,6 +64,10 @@ const MOD_TITLES = {
 	"money_mod_enabled": "Деньги", "aim_mod_enabled": "Точность", "infinite_ammo_enabled": "Патроны",
 	"fire_rate_mod_enabled": "Темп", "melee_mod_enabled": "Импульс", "esp_enabled": "ESP",
 	"aimbot_enabled": "Автоприцел", "observer_enabled": "Силуэты",
+	"stealth_mode": "Тихий режим",
+	"aimbot_fov": "Угол автоприцела, °", "aimbot_smooth": "Плавность автоприцела",
+	"aimbot_head": "Автоприцел в голову", "aimbot_visible": "Только видимые",
+	"aimbot_distance": "Дальность автоприцела, м", "aimbot_hold": "Только при прицеливании",
 	"speed": "Скорость ×", "jump": "Прыжок ×", "protection": "Защита, %",
 	"regen_delay": "Задержка, с", "regen_rate": "Регенерация, HP/с", "fire_rate": "Темп ×",
 	"melee": "Оружие ×", "punch": "Кулаки ×", "kick_human": "Пинок по людям ×",
@@ -73,8 +78,8 @@ const MOD_TITLES = {
 }
 const MOD_TABS = {
 	"Избранное": [],
-	"Игрок": ["speed_mod_enabled", "speed", "jump_mod_enabled", "jump", "hp_mod_enabled", "protection", "regen_delay", "regen_rate", "money_mod_enabled"],
-	"Оружие": ["aim_mod_enabled", "infinite_ammo_enabled", "fire_rate_mod_enabled", "fire_rate", "aimbot_enabled"],
+	"Игрок": ["speed_mod_enabled", "speed", "jump_mod_enabled", "jump", "hp_mod_enabled", "protection", "regen_delay", "regen_rate", "stealth_mode", "money_mod_enabled"],
+	"Оружие": ["aim_mod_enabled", "infinite_ammo_enabled", "fire_rate_mod_enabled", "fire_rate", "aimbot_enabled", "aimbot_fov", "aimbot_smooth", "aimbot_head", "aimbot_visible", "aimbot_distance", "aimbot_hold"],
 	"Физика": ["melee_mod_enabled", "melee", "punch", "kick_human", "kick_object"],
 	"Наблюдение": ["esp_enabled", "observer_enabled", "head", "pose", "distance", "opacity"],
 	"HUD": ["size", "color", "alpha", "notices", "fps", "velocity", "version", "latency"],
@@ -85,6 +90,9 @@ const MOD_DEFAULTS = {
 	"head": false, "pose": false, "distance": 100.0, "opacity": 50.0,
 	"size": 15.0, "color": 0.0, "alpha": 100.0, "notices": true,
 	"fps": false, "velocity": false, "version": false, "latency": false,
+	"stealth_mode": false,
+	"aimbot_fov": 15.0, "aimbot_smooth": 0.3, "aimbot_head": true, "aimbot_visible": true,
+	"aimbot_distance": 150.0, "aimbot_hold": false,
 }
 const MOD_LIMITS = {
 	"speed": [1, 3, 0.1], "jump": [1, 3, 0.1], "protection": [0, 90, 1],
@@ -92,6 +100,7 @@ const MOD_LIMITS = {
 	"melee": [1, 20, 1], "punch": [1, 20, 1], "kick_human": [1, 20, 1], "kick_object": [1, 20, 1],
 	"distance": [5, 250, 5], "opacity": [5, 95, 5], "size": [11, 26, 1],
 	"color": [0, 3, 1], "alpha": [20, 100, 5],
+	"aimbot_fov": [1, 90, 1], "aimbot_smooth": [0, 0.9, 0.05], "aimbot_distance": [10, 250, 5],
 }
 const MOD_COLORS = [Color.WHITE, Color.AQUAMARINE, Color.GOLD, Color.SKY_BLUE]
 enum HPMode { NORMAL, IMMORTAL, PROTECTION, REGEN }
@@ -107,6 +116,16 @@ var mod_slot := 1
 var mod_lobby := -1
 var mod_game_id := 0
 var mod_host := false
+var mod_state_loaded := false
+var mod_profile_dirty := false
+var mod_profile_save_at := 0.0
+var mod_greeted: Dictionary = {}
+var mod_give_counts: Dictionary = {}
+var mod_host_has_mod := false
+var mod_hello_lobby := -1
+var mod_hello_host := 0
+var mod_hello_next := 0.0
+var mod_giveable_items: Array = []
 var mod_menu_open := false
 var mod_closed_frame := -2
 var mod_mouse_mode := Input.MOUSE_MODE_VISIBLE
@@ -121,6 +140,9 @@ var mod_hud: Label
 var mod_metrics: Label
 var mod_notification: Label
 var mod_hud_panel: PanelContainer
+var mod_menu_tween: Tween
+var mod_rows_tween: Tween
+var mod_hud_tween: Tween
 var mod_notice := ""
 var mod_notice_until := 0
 var mod_refresh := 0
@@ -148,6 +170,36 @@ func mod_game_active() -> bool:
 func mod_session_active() -> bool:
 	return mod_game_active() and Network.is_host and mod_host
 
+func _state_path() -> String:
+	return "user://f9_state.cfg"
+
+func _save_active_state() -> void:
+	var config := ConfigFile.new()
+	for id in MOD_KEYS:
+		config.set_value("state", id, bool(get(id)))
+	config.set_value("state", "hp_mode", hp_mode)
+	config.set_value("state", "observer_enabled", observer_enabled)
+	config.set_value("state", "mod_slot", mod_slot)
+	config.save(_state_path())
+
+func _load_active_state() -> void:
+	var config := ConfigFile.new()
+	var loaded := config.load(_state_path()) == OK
+	if loaded:
+		var slot = config.get_value("state", "mod_slot", 1)
+		if slot is int and slot >= 1 and slot <= 3: mod_slot = slot
+	if FileAccess.file_exists(_profile_path()):
+		_load_profile_data(true)
+	if !loaded: return
+	for id in MOD_KEYS:
+		var value = config.get_value("state", id, null)
+		if value is bool: set(id, value)
+	var mode = config.get_value("state", "hp_mode", HPMode.NORMAL)
+	if mode is int and mode >= 0 and mode < HP_NAMES.size(): hp_mode = mode
+	hp_mod_enabled = hp_mode == HPMode.IMMORTAL
+	var observer = config.get_value("state", "observer_enabled", false)
+	if observer is bool: observer_enabled = observer
+
 func _reset_mod_rules() -> void:
 	for id in MOD_KEYS:
 		set(id, false)
@@ -158,20 +210,54 @@ func _reset_mod_rules() -> void:
 	if admin_menu_open: _close_admin_menu()
 	mod_notice = ""
 	mod_refresh = 0
+	_save_active_state()
 
 func _sync_mod_session() -> void:
+	if !mod_state_loaded:
+		mod_state_loaded = true
+		_load_active_state()
 	var game_id: int = gamemode.get_instance_id() if is_instance_valid(gamemode) and gamemode.is_inside_tree() else 0
 	var host: bool = Network.is_host and game_id != 0
-	if mod_lobby == Network.lobby_id and mod_host == host and mod_game_id == game_id:
+	if mod_lobby == Network.lobby_id and mod_host == host and mod_game_id == game_id and mod_hello_host == Network.lobby_host_id:
 		_sync_observer()
 		return
-	_reset_mod_rules()
 	mod_lobby = Network.lobby_id
 	mod_game_id = game_id
 	mod_host = host
+	if mod_hello_lobby != Network.lobby_id or mod_hello_host != Network.lobby_host_id:
+		mod_host_has_mod = false
+		mod_greeted.clear()
+		mod_give_counts.clear()
+		mod_hello_next = 0.0
+	mod_hello_lobby = Network.lobby_id
+	mod_hello_host = Network.lobby_host_id
+	if admin_menu_open: _close_admin_menu()
 	if mod_menu_open:
 		mod_mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_set_mod_menu(false)
+	_sync_observer()
+
+func _mod_hello_process() -> void:
+	if !mod_session_active() or time < mod_hello_next: return
+	mod_hello_next = time + 2.0
+	for member_id in mod_greeted.keys():
+		if !Network.lobby_members.has(member_id):
+			mod_greeted.erase(member_id)
+	for member_id in Network.lobby_members:
+		if member_id == Network.steam_id: continue
+		var attempts: int = mod_greeted.get(member_id, 0)
+		if attempts < 0 or attempts >= 3: continue
+		mod_greeted[member_id] = attempts + 1
+		Network.send(member_id, self, "RPC_mod_hello", [])
+
+func _mod_profile_process() -> void:
+	if !mod_profile_dirty or time < mod_profile_save_at: return
+	mod_profile_save_at = time + 0.4
+	_save_profile(true)
+
+func _flush_profile_save() -> void:
+	if !mod_profile_dirty: return
+	_save_profile(true)
 
 func _observer_camera() -> Camera3D:
 	if !mod_session_active() or mod_lobby <= 0 or Network.steam_id <= 0 or Network.lobby_host_id != Network.steam_id: return null
@@ -298,13 +384,19 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if code == KEY_BACKSPACE:
 				mod_keys[rebinding] = KEY_NONE
+				mod_profile_dirty = true
+				_save_profile(true)
 				_mod_message("Назначение снято")
 			elif code != KEY_NONE and _valid_mod_key(rebinding, code, mod_keys):
 				mod_keys[rebinding] = code
+				mod_profile_dirty = true
+				_save_profile(true)
 				_mod_message("Клавиша назначена")
 			else:
 				_mod_message("Клавиша занята или недоступна")
 			_refresh_mod_rows()
+		elif code == KEY_F5 and mod_keys.hp_mod_enabled == KEY_F5 and mod_game_active():
+			_toggle_mod("hp_mod_enabled")
 		return
 	if !mod_game_active() or code == KEY_NONE: return
 	var focus := get_viewport().gui_get_focus_owner()
@@ -312,7 +404,7 @@ func _input(event: InputEvent) -> void:
 	if focus and code in [KEY_HOME, KEY_END, KEY_F3, KEY_F5]: return
 	match code:
 		KEY_F4:
-			if !mod_session_active(): return
+			if !mod_game_active(): return
 			if admin_menu_open: _close_admin_menu()
 			else: _open_admin_menu()
 		KEY_F11:
@@ -327,57 +419,114 @@ func _toggle_mod(id: String) -> void:
 	if id in ["observer_enabled", "head", "pose"] and !_observer_camera(): return
 	if id in MOD_DEFAULTS:
 		mod_values[id] = !mod_values[id]
+		mod_profile_dirty = true
+		_save_profile(true)
 		mod_refresh = 0
+		return
+	if id == "hp_mod_enabled":
+		hp_mode = (hp_mode + 1) % HP_NAMES.size()
+		hp_mod_enabled = hp_mode == HPMode.IMMORTAL
+		_save_active_state()
+		_mod_message(HP_NAMES[hp_mode])
+		if mod_menu_open: _refresh_mod_rows()
 		return
 	if !mod_game_active(): return
 	if id == "money_mod_enabled" and !mod_session_active():
 		_mod_message("Деньги — только у ведущего")
 		return
 	if id == "observer_enabled" and !mod_session_active(): return
-	if id == "hp_mod_enabled":
-		hp_mode = (hp_mode + 1) % HP_NAMES.size() if mod_menu_open else (HPMode.IMMORTAL if hp_mode == HPMode.NORMAL else HPMode.NORMAL)
-		hp_mod_enabled = hp_mode == HPMode.IMMORTAL
-		_mod_message(HP_NAMES[hp_mode])
-	else:
-		set(id, !get(id))
-		if id == "observer_enabled": _sync_observer()
-		_mod_message(MOD_TITLES[id] + (" включено" if get(id) else " выключено"))
+	set(id, !get(id))
+	if id == "observer_enabled": _sync_observer()
+	_save_active_state()
+	_mod_message(MOD_TITLES[id] + (" включено" if get(id) else " выключено"))
 	if mod_menu_open: _refresh_mod_rows()
 
 func _profile_path() -> String:
 	return "user://f9_%d.cfg" % mod_slot
 
-func _save_profile() -> void:
+func _save_profile(silent := false) -> bool:
 	var conflicts := PackedStringArray()
 	for id in MOD_KEYS:
 		if !_valid_mod_key(id, mod_keys[id], mod_keys):
 			conflicts.append(OS.get_keycode_string(mod_keys[id]))
-	if !conflicts.is_empty():
-		_mod_message("Заняты: %s • переназначьте или снимите через Backspace" % ", ".join(conflicts))
-		return
 	var config := ConfigFile.new()
 	config.set_value("profile", "values", mod_values)
 	config.set_value("profile", "favorites", mod_favorites)
 	config.set_value("profile", "keys", mod_keys)
-	_mod_message("Профиль сохранён" if config.save(_profile_path()) == OK else "Ошибка записи")
+	var ok := config.save(_profile_path()) == OK
+	if ok: mod_profile_dirty = false
+	if !silent:
+		if !ok:
+			_mod_message("Ошибка записи")
+		elif !conflicts.is_empty():
+			_mod_message("Заняты: %s • переназначьте или снимите через Backspace" % ", ".join(conflicts))
+		else:
+			_mod_message("Профиль сохранён")
+	return ok
 
-func _load_profile() -> void:
+func _sanitize_keys(saved_keys: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	var used: Dictionary = {}
+	for id in MOD_KEYS:
+		if !saved_keys.has(id): continue
+		var code = saved_keys[id]
+		if !(code is int): continue
+		if code == KEY_NONE:
+			result[id] = KEY_NONE
+			continue
+		if used.has(code) or !_valid_mod_key(id, code, {}): continue
+		result[id] = code
+		used[code] = true
+	for id in MOD_KEYS:
+		if result.has(id): continue
+		var code: int = MOD_KEYS[id]
+		if code == KEY_NONE or used.has(code) or !_valid_mod_key(id, code, {}):
+			result[id] = KEY_NONE
+		else:
+			result[id] = code
+			used[code] = true
+	for id in MOD_KEYS:
+		if !_valid_mod_key(id, result[id], result):
+			result[id] = KEY_NONE
+	return result
+
+func _load_profile_data(silent := true) -> bool:
 	var config := ConfigFile.new()
 	if config.load(_profile_path()) != OK:
-		_mod_message("Профиль отсутствует или повреждён")
-		return
+		if !silent: _mod_message("Профиль отсутствует или повреждён")
+		return false
 	var values = config.get_value("profile", "values", {})
 	var keys = config.get_value("profile", "keys", {})
 	var favorites = config.get_value("profile", "favorites", [])
-	if !_valid_profile(values, keys, favorites):
-		_mod_message("Некорректный профиль")
-		return
-	_reset_mod_rules()
-	mod_values = values
-	mod_keys = keys
-	mod_favorites = favorites
+	if !(values is Dictionary): values = {}
+	if !(keys is Dictionary): keys = {}
+	if !(favorites is Array): favorites = []
+	var new_values: Dictionary = MOD_DEFAULTS.duplicate()
+	for id in MOD_DEFAULTS:
+		if !values.has(id): continue
+		var value = values[id]
+		if typeof(value) != typeof(MOD_DEFAULTS[id]): continue
+		if id in MOD_LIMITS:
+			var limits: Array = MOD_LIMITS[id]
+			var n: float = value
+			if !is_finite(n) or n < limits[0] or n > limits[1]: continue
+		new_values[id] = value
+	var new_keys: Dictionary = _sanitize_keys(keys)
+	var new_favorites: Array = []
+	for id in favorites:
+		if id is String and MOD_TITLES.has(id) and !new_favorites.has(id):
+			new_favorites.append(id)
+	mod_values = new_values
+	mod_keys = new_keys
+	mod_favorites = new_favorites
+	mod_profile_dirty = false
+	return true
+
+func _load_profile() -> bool:
+	if !_load_profile_data(false): return false
 	_refresh_mod_rows()
-	_mod_message("Профиль загружен • усиления выключены")
+	_mod_message("Профиль загружен")
+	return true
 
 func _valid_profile(values, keys, favorites) -> bool:
 	if !(values is Dictionary and keys is Dictionary and favorites is Array): return false
@@ -400,6 +549,8 @@ func _reset_profile() -> void:
 	mod_values = MOD_DEFAULTS.duplicate()
 	mod_keys = MOD_KEYS.duplicate()
 	mod_favorites.clear()
+	mod_profile_dirty = true
+	_save_profile(true)
 	_refresh_mod_rows()
 	_mod_message("Исходные настройки")
 
@@ -423,13 +574,28 @@ func _set_mod_menu(open: bool) -> void:
 			mod_status.text = "Локальные функции; деньги и админка — только у ведущего"
 		else:
 			mod_status.text = "Настройки вне игры; усиления включаются в матче"
+		_resize_mod_menu()
+		if mod_menu_tween and mod_menu_tween.is_valid(): mod_menu_tween.kill()
+		if mod_rows_tween and mod_rows_tween.is_valid(): mod_rows_tween.kill()
+		if mod_rows: mod_rows.modulate.a = 1.0
+		var shade := mod_layer.get_child(0) as Control
+		var panel := shade.get_child(0) as Control
+		shade.modulate.a = 0.0
+		panel.scale = Vector2(0.96, 0.96)
+		mod_menu_tween = create_tween().set_parallel(true)
+		mod_menu_tween.tween_property(shade, "modulate:a", 1.0, 0.15)
+		mod_menu_tween.tween_property(panel, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
+		if mod_menu_tween and mod_menu_tween.is_valid(): mod_menu_tween.kill()
+		if mod_rows_tween and mod_rows_tween.is_valid(): mod_rows_tween.kill()
+		if mod_rows: mod_rows.modulate.a = 1.0
 		mod_closed_frame = Engine.get_physics_frames()
 		for action in mod_actions:
 			if InputMap.has_action(action):
 				for event in mod_actions[action]: InputMap.action_add_event(action, event)
 		mod_actions.clear()
 		Input.mouse_mode = mod_mouse_mode
+		_flush_profile_save()
 	mod_layer.visible = open
 
 func _mod_button(parent: Control, title: String, callback: Callable) -> Button:
@@ -448,10 +614,10 @@ func _mod_button_style(bg: Color, border: Color) -> StyleBoxFlat:
 	style.border_width_bottom = 1
 	style.border_color = border
 	style.set_corner_radius_all(4)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 5.0
-	style.content_margin_bottom = 5.0
+	style.content_margin_left = 8.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
 	return style
 
 func _mod_theme() -> Theme:
@@ -516,11 +682,11 @@ func _build_mod_menu() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	shade.add_child(panel)
-	panel.size = Vector2(620, 520)
+	panel.size = Vector2(550, 200)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("14202c")
-	style.set_content_margin_all(14)
+	style.set_content_margin_all(10)
 	style.set_corner_radius_all(12)
 	style.set_border_width_all(1)
 	style.border_color = Color("2c3a47")
@@ -528,12 +694,12 @@ func _build_mod_menu() -> void:
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
 	var toolbar := HBoxContainer.new()
 	toolbar.add_theme_constant_override("separation", 6)
 	box.add_child(toolbar)
-	mod_slot_button = _mod_button(toolbar, "Профиль 1", _next_profile)
+	mod_slot_button = _mod_button(toolbar, "Профиль %d" % mod_slot, _next_profile)
 	_mod_button(toolbar, "Сохранить", _save_profile)
 	_mod_button(toolbar, "Загрузить", _load_profile)
 	_mod_button(toolbar, "Сброс", _reset_profile)
@@ -547,7 +713,7 @@ func _build_mod_menu() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
 	mod_rows = VBoxContainer.new()
-	mod_rows.add_theme_constant_override("separation", 8)
+	mod_rows.add_theme_constant_override("separation", 4)
 	mod_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(mod_rows)
 	box.add_child(HSeparator.new())
@@ -555,16 +721,68 @@ func _build_mod_menu() -> void:
 	mod_status.add_theme_color_override("font_color", Color("8f9ba8"))
 	mod_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(mod_status)
-	mod_tabs.tab_changed.connect(func(_index): scroll.scroll_vertical = 0; _refresh_mod_rows())
+	mod_tabs.tab_changed.connect(func(_index):
+		scroll.scroll_vertical = 0
+		_refresh_mod_rows()
+		if mod_rows_tween and mod_rows_tween.is_valid(): mod_rows_tween.kill()
+		mod_rows.modulate.a = 0.65
+		mod_rows_tween = create_tween()
+		mod_rows_tween.tween_property(mod_rows, "modulate:a", 1.0, 0.14)
+	)
+	get_viewport().size_changed.connect(_resize_mod_menu)
+
+func _resize_mod_menu() -> void:
+	if !is_instance_valid(mod_rows) or !is_instance_valid(mod_status): return
+	var scroll := mod_rows.get_parent() as ScrollContainer
+	var panel := mod_status.get_parent().get_parent() as PanelContainer
+	var viewport_size := get_viewport().get_visible_rect().size
+	scroll.custom_minimum_size.y = 0
+	panel.reset_size()
+	var chrome := panel.get_combined_minimum_size().y
+	var max_height := viewport_size.y * 0.74
+	scroll.custom_minimum_size.y = minf(mod_rows.get_combined_minimum_size().y, maxf(0.0, max_height - chrome))
+	panel.size = Vector2(minf(550.0, viewport_size.x - 24.0), chrome + scroll.custom_minimum_size.y)
+	panel.position = (viewport_size - panel.size) / 2.0
+	panel.pivot_offset = panel.size / 2.0
 
 func _next_profile() -> void:
-	mod_slot = mod_slot % 3 + 1
+	mod_profile_dirty = true
+	if !_save_profile(true):
+		_mod_message("Ошибка записи")
+		return
+	var old_slot := mod_slot
+	var old_values := mod_values.duplicate()
+	var old_keys := mod_keys.duplicate()
+	var old_favorites := mod_favorites.duplicate()
+	var next_slot := mod_slot % 3 + 1
+	mod_slot = next_slot
 	mod_slot_button.text = "Профиль %d" % mod_slot
-	_mod_message("Выберите «Загрузить» или «Сохранить»")
+	if FileAccess.file_exists(_profile_path()):
+		if !_load_profile_data(true):
+			mod_slot = old_slot
+			mod_values = old_values
+			mod_keys = old_keys
+			mod_favorites = old_favorites
+			mod_slot_button.text = "Профиль %d" % mod_slot
+			_refresh_mod_rows()
+			_mod_message("Ошибка загрузки профиля %d" % next_slot)
+			return
+		_refresh_mod_rows()
+		_mod_message("Профиль загружен")
+	else:
+		mod_values = MOD_DEFAULTS.duplicate()
+		mod_keys = MOD_KEYS.duplicate()
+		mod_favorites.clear()
+		mod_profile_dirty = false
+		_refresh_mod_rows()
+		_mod_message("Профиль %d: настройки по умолчанию" % mod_slot)
+	_save_active_state()
 
 func _favorite_mod(id: String) -> void:
 	if id in mod_favorites: mod_favorites.erase(id)
 	else: mod_favorites.append(id)
+	mod_profile_dirty = true
+	_save_profile(true)
 	_refresh_mod_rows()
 
 func _bind_mod(id: String) -> void:
@@ -575,6 +793,7 @@ func _mod_slider(value: float, id: String, label: Label) -> void:
 	if id in ["distance", "opacity"] and !_observer_camera(): return
 	mod_values[id] = value
 	label.text = str(value)
+	mod_profile_dirty = true
 	mod_refresh = 0
 
 func _refresh_mod_rows() -> void:
@@ -587,8 +806,8 @@ func _refresh_mod_rows() -> void:
 	if ids.is_empty(): mod_rows.add_child(_make_cheat_label("Нажмите ☆ рядом с настройкой", 13, 0))
 	for id in ids:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.custom_minimum_size.y = 28
+		row.add_theme_constant_override("separation", 6)
+		row.custom_minimum_size.y = 26
 		mod_rows.add_child(row)
 		var star := _mod_button(row, "★" if id in mod_favorites else "☆", _favorite_mod.bind(id))
 		star.flat = true
@@ -602,7 +821,7 @@ func _refresh_mod_rows() -> void:
 		if id in MOD_LIMITS:
 			var slider := HSlider.new()
 			slider.editable = observer_available or id not in ["distance", "opacity"]
-			slider.custom_minimum_size.x = 150
+			slider.custom_minimum_size.x = 130
 			slider.min_value = MOD_LIMITS[id][0]
 			slider.max_value = MOD_LIMITS[id][1]
 			slider.step = MOD_LIMITS[id][2]
@@ -637,6 +856,8 @@ func _refresh_mod_rows() -> void:
 				toggle.add_theme_color_override("font_color", Color("c9f5dd"))
 			else:
 				toggle.add_theme_color_override("font_color", Color("8f9ba8"))
+	_resize_mod_menu()
+	call_deferred("_resize_mod_menu")
 
 func _update_mod_hud() -> void:
 	if !mod_hud:
@@ -657,19 +878,19 @@ func _update_mod_hud() -> void:
 		panel_style.set_corner_radius_all(6)
 		panel_style.shadow_size = 6
 		panel_style.shadow_color = Color(0, 0, 0, 0.35)
-		panel_style.content_margin_left = 13.0
-		panel_style.content_margin_right = 10.0
-		panel_style.content_margin_top = 7.0
-		panel_style.content_margin_bottom = 7.0
+		panel_style.content_margin_left = 9.0
+		panel_style.content_margin_right = 8.0
+		panel_style.content_margin_top = 5.0
+		panel_style.content_margin_bottom = 5.0
 		mod_hud_panel.add_theme_stylebox_override("panel", panel_style)
 		layer.add_child(mod_hud_panel)
 		mod_hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		mod_hud_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		var box := VBoxContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_theme_constant_override("separation", 1)
+		box.add_theme_constant_override("separation", 0)
 		mod_hud_panel.add_child(box)
-		var title := _make_cheat_label("SP MOD", 10, 0)
+		var title := _make_cheat_label("SP MOD", 9, 0)
 		title.add_theme_color_override("font_color", Color("8fd3ff"))
 		box.add_child(title)
 		mod_hud = _make_cheat_label("", 15, 1)
@@ -686,6 +907,8 @@ func _update_mod_hud() -> void:
 		return
 	if now < mod_refresh: return
 	mod_refresh = now + 150
+	var previous_hud := mod_hud.text
+	var was_visible := mod_hud_panel.visible
 	var lines := PackedStringArray()
 	if mod_game_active():
 		for id in MOD_KEYS:
@@ -711,6 +934,12 @@ func _update_mod_hud() -> void:
 		label.visible = !label.text.is_empty()
 		label.add_theme_font_size_override("font_size", int(mod_values.size))
 	mod_hud_panel.visible = mod_hud.visible or mod_metrics.visible or mod_notification.visible
+	if mod_hud_panel.visible and (!was_visible or previous_hud != mod_hud.text):
+		if mod_hud_tween and mod_hud_tween.is_valid(): mod_hud_tween.kill()
+		var content := mod_hud.get_parent() as Control
+		content.modulate.a = 0.7
+		mod_hud_tween = create_tween()
+		mod_hud_tween.tween_property(content, "modulate:a", 1.0, 0.14)
 	mod_hud.add_theme_color_override("font_color", MOD_COLORS[int(mod_values.color)])
 	mod_hud_panel.modulate.a = mod_values.alpha / 100.0
 	mod_hud_panel.reset_size()
@@ -722,17 +951,24 @@ func mod_local_player(player_id: int) -> bool:
 func mod_hp_mode(player_id: int) -> int:
 	return hp_mode if mod_local_player(player_id) else HPMode.NORMAL
 
+func mod_stealth_immortal(player_id: int) -> bool:
+	return mod_local_player(player_id) and hp_mode == HPMode.IMMORTAL and mod_values.stealth_mode
+
 func mod_hit_damage(human: Human, amount: float) -> float:
 	if !mod_local_player(human.id): return amount
 	if amount > 0.0: human.mod_since_hit = 0.0
 	match hp_mode:
-		HPMode.IMMORTAL: return 0.0
+		HPMode.IMMORTAL: return amount * 0.35 if mod_values.stealth_mode else 0.0
 		HPMode.PROTECTION: return amount * (1.0 - mod_values.protection / 100.0)
 	return amount
 
 func mod_regenerate(human: Human, delta: float) -> void:
 	if !human.alive or human.blood <= 0.0 or !mod_local_player(human.id): return
 	human.mod_since_hit += delta
+	if hp_mode == HPMode.IMMORTAL and mod_values.stealth_mode:
+		var stealth_elapsed := clampf(human.mod_since_hit - 2.0, 0.0, delta)
+		human.blood = minf(100.0, human.blood + stealth_elapsed * 4.0)
+		return
 	if hp_mode != HPMode.REGEN: return
 	var elapsed := clampf(human.mod_since_hit - mod_values.regen_delay, 0.0, delta)
 	human.blood = minf(100.0, human.blood + elapsed * mod_values.regen_rate)
@@ -753,12 +989,14 @@ func _process(delta: float) -> void :
 	frame += 1
 	time += delta
 	_sync_mod_session()
+	_mod_hello_process()
+	_mod_profile_process()
 
 	if infinite_ammo_enabled and mod_game_active():
 		_refill_local_items()
 	_update_hp_mod()
 	_update_money_mod()
-	if !mod_menu_open: _update_aimbot()
+	if !mod_menu_open: _update_aimbot(delta)
 	_update_esp()
 	if admin_menu_open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1103,16 +1341,26 @@ func _update_hp_mod() -> void:
 	if hp_mode != HPMode.IMMORTAL or !mod_game_active(): return
 	var human: Human = _get_local_human()
 	if !is_instance_valid(human) or !human.alive: return
-	if human.blood < 100.0: human.blood = 100.0
-	if human.consciousness < 1.0: human.consciousness = 1.0
+	var stealth: bool = mod_values.stealth_mode
+	if stealth:
+		if human.blood < 35.0: human.blood = 35.0
+		if human.consciousness < 0.35: human.consciousness = 0.35
+	else:
+		if human.blood < 100.0: human.blood = 100.0
+		if human.consciousness < 1.0: human.consciousness = 1.0
 	for bone_node in human.bones.get_children():
 		if !(bone_node is HumanBone): continue
 		var bone: HumanBone = bone_node
 		if bone.bleeding: bone.bleeding = false
 		if bone.fire_duration > 0.0: bone.fire_duration = 0.0
-		if bone.skin_health < 1.0: bone.skin_health = 1.0
-		if bone.bone_health < 1.0: bone.bone_health = 1.0
-		bone.total_health = 1.0
+		if stealth:
+			if bone.skin_health < 0.5: bone.skin_health = 0.5
+			if bone.bone_health < 0.5: bone.bone_health = 0.5
+			if bone.total_health < 0.5: bone.total_health = 0.5
+		else:
+			if bone.skin_health < 1.0: bone.skin_health = 1.0
+			if bone.bone_health < 1.0: bone.bone_health = 1.0
+			bone.total_health = 1.0
 
 func _update_money_mod() -> void:
 	if !mod_session_active() or !money_mod_enabled: return
@@ -1156,37 +1404,77 @@ func _is_enemy_human(local_human: Human, other: Human) -> bool:
 		return lt != ot
 	return true
 
-func _update_aimbot() -> void:
+func _update_aimbot(delta: float) -> void:
 	if !aimbot_enabled or !mod_game_active() or admin_menu_open or hud_hidden: return
+	if mod_values.aimbot_hold and !Input.is_action_pressed("alt_primary_item_action"): return
 	var local_human: Human = _get_local_human()
 	if local_human == null or !local_human.alive or !is_instance_valid(local_human.player): return
 	var camera: Camera3D = local_human.player.camera
 	if !is_instance_valid(camera) or !camera.current: return
 	var origin: Vector3 = local_human.eyespoint.global_position
 	var forward: Vector3 = -camera.global_transform.basis.z
+	var max_angle: float = deg_to_rad(mod_values.aimbot_fov)
+	var max_dist: float = mod_values.aimbot_distance
 	var best: Human = null
+	var best_point: Vector3 = Vector3.ZERO
 	var best_angle: float = 999.0
 	for other in _get_humans_list():
 		if !_is_enemy_human(local_human, other): continue
-		var target_pos: Vector3 = other.head.global_position
+		var target_pos: Vector3 = _aimbot_target_point(other)
+		if target_pos == Vector3.ZERO: continue
 		var dist: float = origin.distance_to(target_pos)
-		if dist > 250.0: continue
+		if dist > max_dist: continue
 		var dir: Vector3 = (target_pos - origin).normalized()
 		var angle: float = acos(clamp(forward.dot(dir), -1.0, 1.0))
+		if angle > max_angle: continue
+		if mod_values.aimbot_visible and !_aimbot_visible(local_human, other, target_pos): continue
 		if angle < best_angle:
 			best_angle = angle
 			best = other
+			best_point = target_pos
 	if best == null: return
-	var aim_dir: Vector3 = (best.head.global_position - origin).normalized()
+	var aim_dir: Vector3 = (best_point - origin).normalized()
 	# Apply after human._process (deferred) so mouse input cannot overwrite the aim this frame.
-	call_deferred("_apply_aim_rotation", local_human, aim_dir)
+	call_deferred("_apply_aim_rotation", local_human, aim_dir, delta)
 
-func _apply_aim_rotation(human: Human, aim_dir: Vector3) -> void:
+func _aimbot_target_point(other: Human) -> Vector3:
+	var order: Array = ["head", "shoulders", "hips"] if mod_values.aimbot_head else ["shoulders", "hips", "head"]
+	for bone_name in order:
+		var bone = other.get(bone_name)
+		if is_instance_valid(bone):
+			return bone.global_position
+	return Vector3.ZERO
+
+func _aimbot_visible(local_human: Human, other: Human, target_pos: Vector3) -> bool:
+	if !is_instance_valid(local_human.eyespoint): return false
+	var origin: Vector3 = local_human.eyespoint.global_position
+	var excluded: Array[RID] = []
+	for bone in local_human.bones.get_children():
+		if bone is CollisionObject3D: excluded.append(bone.get_rid())
+	for arm in [local_human.armL_manager, local_human.armR_manager]:
+		if is_instance_valid(arm.attached_item):
+			excluded.append(arm.attached_item.get_rid())
+			for att in arm.attached_item.attachments:
+				if is_instance_valid(att): excluded.append(att.get_rid())
+	var query = PhysicsRayQueryParameters3D.create(origin, target_pos, 727, excluded)
+	query.collide_with_areas = true
+	var hit: Dictionary = local_human.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty(): return true
+	var collider = hit.get("collider")
+	if collider is HumanBone:
+		return collider.human == other
+	if collider is Human:
+		return collider == other
+	return false
+
+func _apply_aim_rotation(human: Human, aim_dir: Vector3, delta: float) -> void:
 	if !aimbot_enabled or !is_instance_valid(human) or !mod_local_player(human.id) or admin_menu_open or mod_menu_open: return
 	var yaw: float = atan2(-aim_dir.x, -aim_dir.z)
 	var pitch: float = clamp(asin(clamp(aim_dir.y, -1.0, 1.0)), deg_to_rad(-75.0), deg_to_rad(75.0))
-	human.pivot.rotation.y = yaw
-	human.pivot.rotation.x = pitch
+	var factor: float = clampf(delta * 60.0 * (1.0 - mod_values.aimbot_smooth), 0.0, 1.0)
+	if mod_values.aimbot_smooth <= 0.0: factor = 1.0
+	human.pivot.rotation.y = lerp_angle(human.pivot.rotation.y, yaw, factor)
+	human.pivot.rotation.x = lerp_angle(human.pivot.rotation.x, pitch, factor)
 	human.pivot.global_rotation.z = 0.0
 	human.eyespoint.rotation.x = 0.0
 	human.eyespoint.rotation.y = 0.0
@@ -1246,7 +1534,7 @@ func _update_esp() -> void:
 			if is_instance_valid(old): old.visible = false
 
 func _open_admin_menu() -> void:
-	if !mod_session_active() or mod_menu_open: return
+	if !mod_game_active() or mod_menu_open: return
 	if admin_menu_layer == null:
 		admin_menu_layer = CanvasLayer.new()
 		admin_menu_layer.layer = 129
@@ -1275,7 +1563,22 @@ func _close_admin_menu() -> void:
 	admin_menu_open = false
 	if admin_menu_layer != null:
 		admin_menu_layer.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mod_session_active() else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mod_game_active() else Input.MOUSE_MODE_VISIBLE
+
+func _giveable_item_ids() -> Array:
+	if !mod_giveable_items.is_empty(): return mod_giveable_items
+	var ids: Array = []
+	for item_id in object_list.keys():
+		var value = object_list[item_id]
+		if value == null:
+			ids.append(str(item_id))
+		elif value is PackedScene:
+			var node = value.instantiate()
+			if node is Item: ids.append(str(item_id))
+			if is_instance_valid(node): node.free()
+	ids.sort()
+	mod_giveable_items = ids
+	return mod_giveable_items
 
 func _build_admin_menu() -> void:
 	for child in admin_menu_list.get_children():
@@ -1288,11 +1591,13 @@ func _build_admin_menu() -> void:
 	hint.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 	admin_menu_list.add_child(hint)
 	var count: int = 0
+	var player_ids: Array = []
 	if is_instance_valid(gamemode):
 		for key in gamemode.player_stats.keys():
 			var pid: int = int(key)
 			var h: Human = get_human_by_id(pid)
 			if !is_instance_valid(h) or !h.alive: continue
+			player_ids.append(pid)
 			var row: HBoxContainer = HBoxContainer.new()
 			row.add_theme_constant_override("separation", 4)
 			var suffix: String = " (ты)" if pid == Network.steam_id else ""
@@ -1307,16 +1612,137 @@ func _build_admin_menu() -> void:
 				btn.add_theme_font_size_override("font_size", 11)
 				btn.custom_minimum_size = Vector2(52, 24)
 				btn.focus_mode = Control.FOCUS_NONE
+				btn.disabled = !mod_session_active()
 				btn.pressed.connect(_admin_button_pressed.bind(pid, str(pair[0]), mod_lobby, mod_game_id))
 				row.add_child(btn)
 			admin_menu_list.add_child(row)
 			count += 1
 	if count == 0:
 		admin_menu_list.add_child(_make_cheat_label("Игроков нет", 12, 2))
+	if !player_ids.has(Network.steam_id):
+		var self_human: Human = get_human_by_id(Network.steam_id)
+		if is_instance_valid(self_human) and self_human.alive:
+			player_ids.append(Network.steam_id)
+	admin_menu_list.add_child(HSeparator.new())
+	var give_title: Label = _make_cheat_label("Выдать предмет", 13, 2)
+	give_title.add_theme_color_override("font_color", Color(1, 1, 1))
+	admin_menu_list.add_child(give_title)
+	if !Network.is_host:
+		var guest_hint: Label = _make_cheat_label("Действия — только у ведущего; предметы — можно", 11, 2)
+		guest_hint.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+		admin_menu_list.add_child(guest_hint)
+	var give_row: HBoxContainer = HBoxContainer.new()
+	give_row.add_theme_constant_override("separation", 4)
+	admin_menu_list.add_child(give_row)
+	var item_option: OptionButton = OptionButton.new()
+	item_option.name = "item_option"
+	item_option.custom_minimum_size = Vector2(150, 24)
+	var item_ids: Array = _giveable_item_ids()
+	for item_id in item_ids:
+		item_option.add_item(str(item_id))
+		item_option.set_item_metadata(item_option.item_count - 1, str(item_id))
+	give_row.add_child(item_option)
+	var player_option: OptionButton = OptionButton.new()
+	player_option.name = "player_option"
+	player_option.custom_minimum_size = Vector2(130, 24)
+	for pid in player_ids:
+		var player_suffix: String = " (ты)" if pid == Network.steam_id else ""
+		player_option.add_item(str(get_displayname_by_id(pid)) + player_suffix)
+		player_option.set_item_metadata(player_option.item_count - 1, pid)
+	give_row.add_child(player_option)
+	var give_button: Button = Button.new()
+	give_button.text = "Дать предмет"
+	give_button.add_theme_font_size_override("font_size", 11)
+	give_button.custom_minimum_size = Vector2(90, 24)
+	give_button.focus_mode = Control.FOCUS_NONE
+	give_button.pressed.connect(_admin_give_item_from_menu.bind(item_option, player_option))
+	give_row.add_child(give_button)
 
 func _admin_button_pressed(player_id: int, action: String, lobby: int, game_id: int) -> void:
-	if !mod_session_active() or !admin_menu_open or lobby != mod_lobby or game_id != mod_game_id: return
+	if !mod_game_active() or !admin_menu_open or lobby != mod_lobby or game_id != mod_game_id: return
+	if !mod_session_active():
+		_mod_message("Действия — только у ведущего")
+		return
 	_host_admin_action(player_id, action)
+
+func _admin_give_item_from_menu(item_option: OptionButton, player_option: OptionButton) -> void:
+	if !admin_menu_open: return
+	if item_option.selected < 0 or player_option.selected < 0: return
+	var item_id: String = str(item_option.get_item_metadata(item_option.selected))
+	var target_id: int = int(player_option.get_item_metadata(player_option.selected))
+	_admin_give_item(target_id, item_id)
+
+func _admin_give_item(target_id: int, item_id: String) -> void:
+	if !mod_game_active(): return
+	if !_giveable_item_ids().has(item_id): return
+	if mod_session_active():
+		_host_give_item(target_id, item_id)
+		return
+	if mod_host_has_mod:
+		Network.send(1, self, "RPC_mod_give_item", [target_id, item_id])
+		return
+	if target_id == Network.steam_id and (Network.is_offline_lobby or Network.lobby_id == 0):
+		_local_give_item(item_id)
+		return
+	_mod_message("Нужен мод у ведущего")
+
+func _host_give_item(target_id: int, item_id: String) -> bool:
+	if !mod_session_active(): return false
+	if !_giveable_item_ids().has(item_id): return false
+	var target: Human = get_human_by_id(target_id)
+	if !is_instance_valid(target) or !target.alive: return false
+	var pos: Vector3 = target.midsection.global_position if is_instance_valid(target.midsection) else target.global_position
+	var rot: Vector3 = target.pivot.global_rotation if is_instance_valid(target.pivot) else Vector3.ZERO
+	var object = spawn_object(item_id, target_id, pos, rot)
+	if !is_instance_valid(object): return false
+	if !(object is Item):
+		object.queue_free()
+		return false
+	Network.send(target_id, target, "RPC_equip_item", [-1, object.get_path()])
+	return true
+
+func _local_give_item(item_id: String) -> void:
+	if !_giveable_item_ids().has(item_id): return
+	var human: Human = _get_local_human()
+	if !is_instance_valid(human) or !human.alive: return
+	var pos: Vector3 = human.midsection.global_position if is_instance_valid(human.midsection) else human.global_position
+	var rot: Vector3 = human.pivot.global_rotation if is_instance_valid(human.pivot) else Vector3.ZERO
+	var data := {"object_id": item_id, "position": pos, "rotation": rot}
+	var object = main.world.object_spawner.RPC_spawn(Network.get_host_member_id(), Network.steam_id, randi(), data)
+	if !is_instance_valid(object): return
+	if object is Item:
+		var arm: Arm = null
+		if is_instance_valid(human.armR_manager) and !human.armR_manager.attached_item:
+			arm = human.armR_manager
+		elif is_instance_valid(human.armL_manager) and !human.armL_manager.attached_item:
+			arm = human.armL_manager
+		if arm and is_instance_valid(arm.hand):
+			object.RPC_attach(Network.steam_id, arm.hand.get_path(), arm.get_path())
+			return
+	var front: Vector3 = pos
+	if is_instance_valid(human.pivot):
+		front = pos - human.pivot.global_transform.basis.z * 1.0
+	else:
+		front = pos + Vector3(0, 0, -1)
+	object.global_position = front
+
+func RPC_mod_hello(remote_id: int) -> void:
+	if Network.is_member_host(remote_id) or remote_id == Network.lobby_host_id:
+		mod_host_has_mod = true
+		mod_hello_lobby = Network.lobby_id
+		mod_hello_host = Network.lobby_host_id
+		Network.send(1, self, "RPC_mod_hello_ack", [])
+
+func RPC_mod_hello_ack(remote_id: int) -> void:
+	if !mod_session_active() or !Network.has_member(remote_id): return
+	mod_greeted[remote_id] = -1
+
+func RPC_mod_give_item(remote_id: int, target_id: int, item_id: String) -> void:
+	if !mod_session_active() or !Network.has_member(remote_id): return
+	if !_giveable_item_ids().has(item_id): return
+	if mod_give_counts.get(remote_id, 0) >= MOD_GIVE_LIMIT: return
+	if _host_give_item(target_id, item_id):
+		mod_give_counts[remote_id] = mod_give_counts.get(remote_id, 0) + 1
 
 func _admin_hotkey(action: String) -> void:
 	if !mod_session_active() or mod_menu_open or admin_menu_open: return

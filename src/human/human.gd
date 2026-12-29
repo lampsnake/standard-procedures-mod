@@ -2572,7 +2572,7 @@ func _on_vitality_tick_timer_timeout() -> void :
 
 
 	if recent_blood_loss <= 1.0 and !bleeding and blood <= 100.0:
-		if Globals.mod_hp_mode(id) != Globals.HPMode.REGEN:
+		if Globals.mod_hp_mode(id) != Globals.HPMode.REGEN and !Globals.mod_stealth_immortal(id):
 			blood += 0.25
 			if is_vip:
 				blood += 0.08
@@ -2595,7 +2595,7 @@ func _on_vitality_tick_timer_timeout() -> void :
 	else:
 		consciousness += 0.012
 
-	if consciousness < 0.1 and !is_ragdoll:
+	if consciousness < 0.1 and !is_ragdoll and !Globals.mod_stealth_immortal(id):
 		Network.send(0, self, "RPC_toggle_ragdoll", [true])
 
 
@@ -2637,9 +2637,13 @@ func _on_vitality_tick_timer_timeout() -> void :
 
 
 	blood = clamp(blood, -100.0, 100.0)
+	if Globals.mod_stealth_immortal(id):
+		blood = maxf(blood, 35.0)
 	flash = clamp(flash, 0.0, 1.0)
 	var max_consciousness = clamp(blood / 100.0, resistance, 1.0)
 	consciousness = clamp(consciousness, resistance, max_consciousness)
+	if Globals.mod_stealth_immortal(id):
+		consciousness = maxf(consciousness, 0.35)
 	clamped_consciousness = clamp(consciousness, 0.15, 1.0)
 	concussion = clamp(concussion, - (consciousness - 1.0), 1.0)
 	concussion = clamp(concussion, clamp(dizziness, 0.0, 1.0), 1.0)

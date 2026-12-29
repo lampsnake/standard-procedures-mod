@@ -82,6 +82,7 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 	if human.is_vip:
 		amount *= 0.5
 
+	var stealth_immortal: bool = Globals.mod_stealth_immortal(human.id)
 	# Keep amount independent of protection for damage propagated to adjacent bones.
 	var effective_amount := Globals.mod_hit_damage(human, amount)
 	if effective_amount == 0.0 and Globals.mod_hp_mode(human.id) == Globals.HPMode.IMMORTAL: return
@@ -150,7 +151,7 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 			human.consciousness -= 0.5
 		else:
 			human.consciousness = 0.0
-	if bone_health <= -1.5 and can_break and !broken:
+	if bone_health <= -1.5 and can_break and !broken and !stealth_immortal:
 		human.consciousness *= 0.5
 		broken = true
 		disabled = true
@@ -159,7 +160,7 @@ func RPC_take_damage(remote_id: int, amount: float, type: = HumanBone.DAMAGETYPE
 		if human.authority:
 			Network.send(0, $bone_crack, "RPC_play_networked")
 
-	if (skin_health <= - sever_resistance or (type == HumanBone.DAMAGETYPE.GRENADE and skin_health <= - sever_resistance / 4.0)) and !disabled and !severing_group.is_empty() and cause_sever:
+	if (skin_health <= - sever_resistance or (type == HumanBone.DAMAGETYPE.GRENADE and skin_health <= - sever_resistance / 4.0)) and !disabled and !severing_group.is_empty() and cause_sever and !stealth_immortal:
 		human.consciousness = 0.0
 		severed = true
 		disabled = true

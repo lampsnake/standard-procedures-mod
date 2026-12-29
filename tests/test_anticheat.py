@@ -8,13 +8,20 @@ GLOBALS = (ROOT / "src" / "tools" / "autoload" / "globals.gd").read_text(encodin
 HUMAN = (ROOT / "src" / "human" / "human.gd").read_text(encoding="utf-8")
 AREA = (ROOT / "src" / "tools" / "areas" / "damage_area.gd").read_text(encoding="utf-8")
 
-# No remote admin/money entry points, deferred requests or outbound mod RPCs.
-assert "RPC_mod_" not in GLOBALS
+# Mod RPCs exist; admin/money entry points stay host-only except the guest admin panel.
+for name in ("RPC_mod_hello", "RPC_mod_hello_ack", "RPC_mod_give_item"):
+    assert f"func {name}(" in GLOBALS, name
+assert "func RPC_mod_admin_action(" not in GLOBALS
 assert "pending_admin_action" not in GLOBALS
-for name in ("_admin_button_pressed", "_admin_hotkey", "_host_admin_action",
-             "_update_money_mod", "_mod_grant_money", "_open_admin_menu"):
+give = GLOBALS.split("func RPC_mod_give_item(", 1)[1].splitlines()[1]
+assert "mod_session_active()" in give and "Network.has_member(remote_id)" in give
+for name in ("_admin_button_pressed", "_open_admin_menu"):
+    first = GLOBALS.split(f"func {name}(", 1)[1].splitlines()[1]
+    assert "!mod_game_active()" in first and "return" in first, name
+for name in ("_admin_hotkey", "_host_admin_action", "_update_money_mod", "_mod_grant_money"):
     first = GLOBALS.split(f"func {name}(", 1)[1].splitlines()[1]
     assert "!mod_session_active()" in first and "return" in first, name
+assert "Input.MOUSE_MODE_CAPTURED if mod_game_active() else Input.MOUSE_MODE_VISIBLE" in GLOBALS
 assert 'var admin_id: int = Network.steam_id' in GLOBALS
 
 # Unarmed punch: no object/effect spawner RPCs from a guest (1.0.8 host counts them as suspicion).
@@ -31,4 +38,4 @@ assert "var causal_path: NodePath = owner_body.get_path() if owner_body else Nod
 assert "RPC_take_damage\", [player_damage * damage_multiplier, HumanBone.DAMAGETYPE.BRUISE, owner_player.get_path(), 2, causal_path]" in AREA
 assert "RPC_remote_apply_impulse\", [owner_body.linear_velocity * 16.0 * force_multiplier, body.global_position - owner_body.global_position, causal_path]" in AREA
 assert "RPC_remote_apply_impulse\", [owner_body.linear_velocity * 4.0 * force_multiplier, body.global_position - owner_body.global_position, causal_path]" in AREA
-print("OK anticheat-safe mod RPCs")
+print("OK static anticheat checks")
