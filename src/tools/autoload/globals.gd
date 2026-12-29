@@ -3,7 +3,8 @@ extends Node
 const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
 const MOD_GIVE_LIMIT := 20
-const SPMOD_TELEMETRY_VERSION := "1.10.0"
+const MOD_UPDATE_INTERVAL := 600.0
+const SPMOD_TELEMETRY_VERSION := "1.10.1"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
@@ -155,6 +156,7 @@ var mod_update_check_http: HTTPRequest
 var mod_update_download_http: HTTPRequest
 var mod_update_next := 0.0
 var mod_update_busy := false
+var mod_update_auto_started := false
 var mod_update_layer: CanvasLayer
 var mod_update_root: Control
 var mod_update_subtitle: Label
@@ -985,6 +987,11 @@ func get_melee_force_multiplier(player_id: int, kind: String) -> float:
 func get_melee_damage_multiplier() -> float:
 	return 1.0
 
+func _ready() -> void:
+	for method in ["RPC_mod_hello", "RPC_mod_hello_ack", "RPC_mod_give_item"]:
+		if !Network.always_permitted_methods.has(method):
+			Network.always_permitted_methods.append(method)
+
 func _process(delta: float) -> void :
 	frame += 1
 	time += delta
@@ -1100,7 +1107,7 @@ func _on_mod_update_check_done(result: int, code: int, _headers: PackedStringArr
 		mod_update_next = time + 30.0
 		return
 	mod_latest_version = latest
-	mod_update_next = time + 300.0
+	mod_update_next = time + MOD_UPDATE_INTERVAL
 	_apply_mod_update_state()
 
 func _version_tuple(value: String) -> Array:
@@ -1124,7 +1131,10 @@ func _apply_mod_update_state() -> void:
 		var changed := !mod_update_blocking
 		mod_update_blocking = true
 		_show_update_banner()
-		if changed: print("ModUpdate: outdated ", SPMOD_TELEMETRY_VERSION, " -> ", mod_latest_version)
+		if changed:
+			print("ModUpdate: outdated ", SPMOD_TELEMETRY_VERSION, " -> ", mod_latest_version)
+			mod_update_auto_started = true
+			_start_mod_update()
 	elif mod_update_blocking:
 		mod_update_blocking = false
 		if is_instance_valid(mod_update_layer): mod_update_layer.visible = false
@@ -1135,9 +1145,9 @@ func _show_update_banner() -> void:
 	mod_update_subtitle.text = "Установлена версия %s, доступна %s." % [SPMOD_TELEMETRY_VERSION, mod_latest_version]
 	if is_instance_valid(mod_update_button): mod_update_button.call_deferred("grab_focus")
 	if !mod_update_busy:
-		mod_update_status.text = "Старая версия отключена. Нажмите «Скачать» — мод обновится, игра перезапустится."
-		mod_update_button.text = "Скачать"
-		mod_update_button.disabled = false
+		mod_update_status.text = "Обновление устанавливается автоматически, игра перезапустится."
+		mod_update_button.text = "Обновляю..."
+		mod_update_button.disabled = true
 
 func _build_update_banner() -> void:
 	mod_update_layer = CanvasLayer.new()
@@ -1346,8 +1356,25 @@ func _update_hp_mod() -> void:
 		if human.blood < 35.0: human.blood = 35.0
 		if human.consciousness < 0.35: human.consciousness = 0.35
 	else:
-		if human.blood < 100.0: human.blood = 100.0
-		if human.consciousness < 1.0: human.consciousness = 1.0
+		human.blood = 100.0
+		human.consciousness = 1.0
+	human.clamped_consciousness = 1.0
+	human.flash = 0.0
+	human.concussion = 0.0
+	human.dizziness = 0.0
+	human.resistance = 0.0
+	human.poison = 0.0
+	human.kick_fatigue = 0.0
+	human.recent_blood_loss = 0.0
+	human.recent_hits.clear()
+	human.flinch_amount = 0.0
+	human.screen_shake_offset = Vector3.ZERO
+	if human.is_stunned:
+		human.is_stunned = false
+		var stun_timer = human.get_node_or_null("stun_timer")
+		if stun_timer is Timer: stun_timer.stop()
+	if human.is_ragdoll and !human.forced_ragdoll:
+		human.RPC_toggle_ragdoll(Network.steam_id, false)
 	for bone_node in human.bones.get_children():
 		if !(bone_node is HumanBone): continue
 		var bone: HumanBone = bone_node
@@ -1358,9 +1385,28 @@ func _update_hp_mod() -> void:
 			if bone.bone_health < 0.5: bone.bone_health = 0.5
 			if bone.total_health < 0.5: bone.total_health = 0.5
 		else:
-			if bone.skin_health < 1.0: bone.skin_health = 1.0
-			if bone.bone_health < 1.0: bone.bone_health = 1.0
+			bone.skin_health = 1.0
+			bone.bone_health = 1.0
 			bone.total_health = 1.0
+		if !bone.severed and (bone.broken or bone.disabled):
+			bone.broken = false
+			bone.disabled = false
+			bone.all_motors_disabled = false
+			if bone.joint:
+				bone.joint.set("angular_motor_x/enabled", !human.is_ragdoll)
+				bone.joint.set("angular_motor_y/enabled", !human.is_ragdoll)
+				bone.joint.set("angular_motor_z/enabled", !human.is_ragdoll)
+				bone.joint.set("angular_limit_x/enabled", human.is_ragdoll)
+				bone.joint.set("angular_limit_y/enabled", human.is_ragdoll)
+				bone.joint.set("angular_limit_z/enabled", human.is_ragdoll)
+	var ui = human.user_interface
+	if is_instance_valid(ui):
+		ui.set("interpolated_consciousness", 1.0)
+		ui.set("interpolated_blood", 1.0)
+		ui.set("interpolated_flash", 0.0)
+		ui.set("interpolated_concussion", 0.0)
+		ui.set("interpolated_dizziness", 0.0)
+		ui.set("interpolated_resistance", 0.0)
 
 func _update_money_mod() -> void:
 	if !mod_session_active() or !money_mod_enabled: return
@@ -1681,7 +1727,7 @@ func _admin_give_item(target_id: int, item_id: String) -> void:
 	if mod_host_has_mod:
 		Network.send(1, self, "RPC_mod_give_item", [target_id, item_id])
 		return
-	if target_id == Network.steam_id and (Network.is_offline_lobby or Network.lobby_id == 0):
+	if target_id == Network.steam_id:
 		_local_give_item(item_id)
 		return
 	_mod_message("Нужен мод у ведущего")

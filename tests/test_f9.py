@@ -110,6 +110,7 @@ class FakeNetwork:
 	var lobby_host_id = 7
 	var lobby_members = [7, 8]
 	var is_offline_lobby = true
+	var always_permitted_methods = []
 	var sent = []
 	func is_member_host(member_id): return member_id == lobby_host_id
 	func has_member(member_id): return lobby_members.has(member_id)
@@ -161,6 +162,7 @@ func _host_admin_action(_target, _action): admin_calls += 1
 script += GLOBALS[GLOBALS.index("func _open_admin_menu"):GLOBALS.index("func _admin_button_pressed")]
 script += GLOBALS[GLOBALS.index("func _admin_button_pressed"):GLOBALS.index("func _admin_hotkey")]
 script += GLOBALS[GLOBALS.index("const MOD_GIVE_LIMIT"):GLOBALS.index("const SPMOD_TELEMETRY_VERSION")]
+script += GLOBALS[GLOBALS.index("const SPMOD_TELEMETRY_VERSION"):GLOBALS.index("enum ACTION_TYPE")]
 script += GLOBALS[GLOBALS.index("var aim_mod_enabled"):GLOBALS.index("func _process(")]
 script += """
 var Globals = self
@@ -174,7 +176,19 @@ class HumanBone extends Node3D:
 	var skin_health = 1.0
 	var bone_health = 1.0
 	var total_health = 1.0
+	var broken = false
+	var disabled = false
+	var severed = false
+	var all_motors_disabled = false
+	var joint = null
 	var human = null
+class FakeUI extends Node:
+	var interpolated_consciousness = 0.0
+	var interpolated_blood = 0.0
+	var interpolated_flash = 0.0
+	var interpolated_concussion = 0.0
+	var interpolated_dizziness = 0.0
+	var interpolated_resistance = 0.0
 class Arm extends Node3D:
 	var human
 	var attached_item = null
@@ -196,10 +210,26 @@ class Human extends Node3D:
 	var player
 	var blood = 60.0
 	var consciousness = 1.0
+	var clamped_consciousness = 1.0
+	var flash = 0.0
+	var concussion = 0.0
+	var dizziness = 0.0
+	var resistance = 0.0
+	var poison = 0.0
+	var kick_fatigue = 0.0
+	var recent_blood_loss = 0.0
+	var recent_hits = []
+	var flinch_amount = 0.0
+	var screen_shake_offset = Vector3.ZERO
+	var is_stunned = false
+	var is_ragdoll = false
+	var forced_ragdoll = false
+	var user_interface = null
 	var alive = true
 	var mod_since_hit = INF
 	var team = 0
 	var is_arrested = false
+	func RPC_toggle_ragdoll(_remote_id, value): is_ragdoll = value
 	func _init():
 		bones = Node3D.new()
 		bones.name = "bones"
@@ -236,7 +266,7 @@ var test_authority := true
 script += WEAPON[WEAPON.index("@export var firing_speed"):WEAPON.index("@export var chambering_speed")]
 script += WEAPON[WEAPON.index("func has_infinite_ammo"):WEAPON.index("func center_aim_point")].replace(
     "Network.is_authority(self)", "test_authority")
-script += GLOBALS[GLOBALS.index("func _make_cheat_label"):GLOBALS.index("func _physics_process")]
+script += GLOBALS[GLOBALS.index("func _version_tuple"):GLOBALS.index("func _physics_process")]
 script += GLOBALS[GLOBALS.index("func _update_hp_mod"):GLOBALS.index("func _update_money_mod")]
 script += GLOBALS[GLOBALS.index("func _is_enemy_human"):GLOBALS.index("func _update_esp")]
 # The headless display always reports VISIBLE. Record requested mode changes.
@@ -249,6 +279,8 @@ func key(code):
 	_input(event)
 
 func run():
+	assert(Network.always_permitted_methods.has("RPC_mod_hello") and Network.always_permitted_methods.has("RPC_mod_hello_ack") and Network.always_permitted_methods.has("RPC_mod_give_item"))
+	assert(MOD_UPDATE_INTERVAL == 600.0)
 	add_child(player_spawner)
 	add_child(camera)
 	camera.make_current()
@@ -898,19 +930,65 @@ func test_features():
 	bone.skin_health = 0.1
 	bone.bone_health = 0.1
 	bone.total_health = 0.1
+	bone.broken = true
+	bone.disabled = true
+	bone.all_motors_disabled = true
+	var ui = FakeUI.new()
+	add_child(ui)
+	h2.user_interface = ui
 	h2.blood = 10.0
 	h2.consciousness = 0.1
+	h2.clamped_consciousness = 0.2
+	h2.flash = 0.8
+	h2.concussion = 0.7
+	h2.dizziness = 0.6
+	h2.resistance = 0.5
+	h2.poison = 0.9
+	h2.kick_fatigue = 0.5
+	h2.recent_blood_loss = 20.0
+	h2.recent_hits = [5.0]
+	h2.flinch_amount = 0.4
+	h2.screen_shake_offset = Vector3(1, 1, 1)
+	h2.is_stunned = true
+	h2.is_ragdoll = true
 	_update_hp_mod()
 	assert(h2.blood == 35.0 and h2.consciousness == 0.35)
 	assert(!bone.bleeding and bone.fire_duration == 0.0 and bone.skin_health == 0.5 and bone.bone_health == 0.5 and bone.total_health == 0.5)
+	assert(h2.clamped_consciousness == 1.0 and h2.flash == 0.0 and h2.concussion == 0.0 and h2.dizziness == 0.0)
+	assert(h2.resistance == 0.0 and h2.poison == 0.0 and h2.kick_fatigue == 0.0 and h2.recent_blood_loss == 0.0 and h2.recent_hits.is_empty())
+	assert(h2.flinch_amount == 0.0 and h2.screen_shake_offset == Vector3.ZERO and !h2.is_stunned and !h2.is_ragdoll)
+	assert(!bone.broken and !bone.disabled and !bone.all_motors_disabled)
+	assert(ui.interpolated_consciousness == 1.0 and ui.interpolated_blood == 1.0 and ui.interpolated_flash == 0.0 and ui.interpolated_concussion == 0.0 and ui.interpolated_dizziness == 0.0 and ui.interpolated_resistance == 0.0)
 	mod_values.stealth_mode = false
 	h2.blood = 10.0
 	h2.consciousness = 0.1
+	h2.clamped_consciousness = 0.2
+	h2.flash = 0.8
+	h2.concussion = 0.7
+	h2.dizziness = 0.6
+	h2.resistance = 0.5
+	h2.poison = 0.9
+	h2.kick_fatigue = 0.5
+	h2.recent_blood_loss = 20.0
+	h2.recent_hits = [5.0]
+	h2.flinch_amount = 0.4
+	h2.screen_shake_offset = Vector3(1, 1, 1)
+	h2.is_stunned = true
+	h2.is_ragdoll = true
 	bone.skin_health = 0.1
 	bone.bone_health = 0.1
 	bone.total_health = 0.1
+	bone.broken = true
+	bone.disabled = true
+	bone.all_motors_disabled = true
 	_update_hp_mod()
 	assert(h2.blood == 100.0 and h2.consciousness == 1.0 and bone.skin_health == 1.0 and bone.bone_health == 1.0 and bone.total_health == 1.0)
+	assert(h2.clamped_consciousness == 1.0 and h2.flash == 0.0 and h2.concussion == 0.0 and h2.dizziness == 0.0)
+	assert(h2.resistance == 0.0 and h2.poison == 0.0 and h2.kick_fatigue == 0.0 and h2.recent_blood_loss == 0.0 and h2.recent_hits.is_empty())
+	assert(h2.flinch_amount == 0.0 and h2.screen_shake_offset == Vector3.ZERO and !h2.is_stunned and !h2.is_ragdoll)
+	assert(!bone.broken and !bone.disabled and !bone.all_motors_disabled)
+	assert(ui.interpolated_consciousness == 1.0 and ui.interpolated_blood == 1.0 and ui.interpolated_flash == 0.0 and ui.interpolated_concussion == 0.0 and ui.interpolated_dizziness == 0.0 and ui.interpolated_resistance == 0.0)
+	h2.user_interface = null
 	hp_mode = HPMode.NORMAL
 	# Aimbot settings, UI and logic.
 	assert(MOD_DEFAULTS.aimbot_fov == 15.0 and MOD_DEFAULTS.aimbot_smooth == 0.3 and MOD_DEFAULTS.aimbot_head == true)
@@ -1208,11 +1286,22 @@ func test_features():
 	Network.is_offline_lobby = false
 	Network.sent.clear()
 	_admin_give_item(8, "bandage")
-	assert(object_spawner.calls.size() == 2 and mod_notice == "Нужен мод у ведущего")
+	assert(object_spawner.calls.size() == 3 and object_spawner.last_item.attach_calls.size() == 1)
 	Network.is_offline_lobby = true
 	Network.sent.clear()
 	_admin_give_item(7, "bandage")
-	assert(object_spawner.calls.size() == 2 and mod_notice == "Нужен мод у ведущего")
+	assert(object_spawner.calls.size() == 3 and mod_notice == "Нужен мод у ведущего")
+	# Outdated version shows the banner and starts the update automatically.
+	mod_update_blocking = false
+	mod_update_auto_started = false
+	mod_latest_version = "9.9.9"
+	mod_update_busy = true
+	_apply_mod_update_state()
+	assert(mod_update_blocking and mod_update_auto_started and is_instance_valid(mod_update_layer) and mod_update_layer.visible)
+	mod_update_busy = false
+	mod_update_blocking = false
+	mod_latest_version = ""
+	if is_instance_valid(mod_update_layer): mod_update_layer.visible = false
 	# Restore host state.
 	Network.is_host = true
 	Network.steam_id = 7
