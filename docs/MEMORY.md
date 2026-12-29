@@ -524,3 +524,31 @@ PCK в игру и проверить всё вживую.
 
 
 
+
+
+### 2026-12-30 — «Разбить все стёкла» и «Костолом» для мультиплеера
+
+- Добавлены две функции в F9, вкладка «Физика»:
+  - **«Разбить все стёкла»** (`glass_break`, клавиша по умолчанию не назначена):
+    ведущий обходит группу `Glass`, пропускает уже разбитые/скрытые стёкла и
+    рассылает `Network.send(0, glass, "RPC_destroy")`; кулдаун 3 с на игрока.
+    Гость отправляет `RPC_mod_break_glass` ведущему, если у ведущего есть мод
+    (`mod_host_has_mod`); если мода у ведущего нет, гость сам рассылает штатный
+    `RPC_take_damage` по каждому стеклу (по числу оставшихся HP), и ведущий
+    штатно запускает `RPC_destroy`. `RPC_mod_break_glass` добавлен в
+    `Network.always_permitted_methods`.
+  - **«Костолом»** (`bonebreaker_enabled`, клавиша по умолчанию не назначена):
+    при ударе ногой по `HumanBone` локальный игрок рассылает
+    `RPC_take_damage` с `DAMAGETYPE.TRAUMA`, `amount = 100.0`, `repeat = 1`
+    по восьми костям конечностей (`upper_arm_L/R`, `forearm_L/R`,
+    `thigh_L/R`, `shin_L/R`). `repeat = 1` обнуляет потерю крови, а TRAUMA
+    ломает кость; `RPC_apply_velocity`, `RPC_stun` и
+    `RPC_remote_apply_impulse` не отправляются — отбрасывания нет.
+- Файлы: `src/tools/autoload/globals.gd`, `src/human/leg_manager.gd`,
+  `tests/test_glass_bonebreaker.py`, `README.md`.
+- Проверено: `build_mod.ps1`, `test_f9.py`, `test_melee_x10.py`,
+  `test_anticheat.py`, `test_glass_bonebreaker.py`, `test_overlay.py`,
+  `test_pack.py`, `test_updater.py`, `test_release_assets.py` — все OK.
+- Не проверено вживую: реальное лобби с двумя игроками (разрушение стёкол
+  гостем через мод ведущего и без него, переломы у цели без мода). Следующий шаг —
+  живой тест в лобби. Версия 1.11.0.

@@ -159,7 +159,12 @@ func kick_process(delta):
 			if human.player:
 				faulted_player = human.player
 
-			if human.kick_fatigue < 0.5:
+			if Globals.mod_bonebreaker_active(human.id) and is_instance_valid(body.human) and body.human != human:
+				var faulted_path: String = faulted_player.get_path() if faulted_player else ""
+				for limb in Globals.mod_limb_bones(body.human):
+					Network.send(0, limb, "RPC_take_damage", [100.0, HumanBone.DAMAGETYPE.TRAUMA, faulted_path, 1, foot.get_path()])
+				Network.send(1, Globals, "RPC_request_spawn_effect", ["impact_body_intense", impact_position, impact_normal, NodePath(""), foot.get_path()])
+			elif human.kick_fatigue < 0.5:
 				Network.send(0, body, "RPC_take_damage", [human_damage, HumanBone.DAMAGETYPE.BRUISE, faulted_player.get_path(), 2, foot.get_path()])
 				Network.send(0, body.human, "RPC_apply_velocity", [linear_velocity * 0.1 * force_multiplier, foot.get_path()])
 				Network.send(0, body.human, "RPC_stun", [0.5])

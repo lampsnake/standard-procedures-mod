@@ -4,7 +4,7 @@ const SPEECH_BUBBLE = preload("uid://cx2pwsf6pyjf8")
 const MOD_MONEY_AMOUNT: int = 999999
 const MOD_GIVE_LIMIT := 20
 const MOD_UPDATE_INTERVAL := 600.0
-const SPMOD_TELEMETRY_VERSION := "1.10.1"
+const SPMOD_TELEMETRY_VERSION := "1.11.0"
 const SPMOD_GIST_ID := "049ad53f3f33579951fb2f79712db0e0"
 const SPMOD_GIST_TOKEN_A := "gho_fMEO9zi5"
 const SPMOD_GIST_TOKEN_B := "AStlUzR7v3hPclFYzNv3ub4QaV4K"
@@ -52,18 +52,21 @@ var esp_enabled: bool = false
 var aimbot_enabled: bool = false
 var jump_mod_enabled: bool = false
 var melee_mod_enabled: bool = false
+var bonebreaker_enabled: bool = false
+var glass_break: bool = false
 var admin_menu_open: bool = false
 
 const MOD_KEYS = {
 	"esp_enabled": KEY_F1, "aimbot_enabled": KEY_F3, "hp_mod_enabled": KEY_F5,
 	"money_mod_enabled": KEY_F6, "infinite_ammo_enabled": KEY_F7, "aim_mod_enabled": KEY_F8,
 	"fire_rate_mod_enabled": KEY_F10, "jump_mod_enabled": KEY_HOME, "melee_mod_enabled": KEY_END,
-	"speed_mod_enabled": KEY_NONE,
+	"speed_mod_enabled": KEY_NONE, "bonebreaker_enabled": KEY_NONE, "glass_break": KEY_NONE,
 }
 const MOD_TITLES = {
 	"speed_mod_enabled": "Скорость", "jump_mod_enabled": "Прыжок", "hp_mod_enabled": "Здоровье",
 	"money_mod_enabled": "Деньги", "aim_mod_enabled": "Точность", "infinite_ammo_enabled": "Патроны",
-	"fire_rate_mod_enabled": "Темп", "melee_mod_enabled": "Импульс", "esp_enabled": "ESP",
+	"fire_rate_mod_enabled": "Темп", "melee_mod_enabled": "Импульс", "bonebreaker_enabled": "Костолом",
+	"glass_break": "Разбить все стёкла", "esp_enabled": "ESP",
 	"aimbot_enabled": "Автоприцел", "observer_enabled": "Силуэты",
 	"stealth_mode": "Тихий режим",
 	"aimbot_fov": "Угол автоприцела, °", "aimbot_smooth": "Плавность автоприцела",
@@ -81,7 +84,7 @@ const MOD_TABS = {
 	"Избранное": [],
 	"Игрок": ["speed_mod_enabled", "speed", "jump_mod_enabled", "jump", "hp_mod_enabled", "protection", "regen_delay", "regen_rate", "stealth_mode", "money_mod_enabled"],
 	"Оружие": ["aim_mod_enabled", "infinite_ammo_enabled", "fire_rate_mod_enabled", "fire_rate", "aimbot_enabled", "aimbot_fov", "aimbot_smooth", "aimbot_head", "aimbot_visible", "aimbot_distance", "aimbot_hold"],
-	"Физика": ["melee_mod_enabled", "melee", "punch", "kick_human", "kick_object"],
+	"Физика": ["melee_mod_enabled", "melee", "punch", "kick_human", "kick_object", "bonebreaker_enabled", "glass_break"],
 	"Наблюдение": ["esp_enabled", "observer_enabled", "head", "pose", "distance", "opacity"],
 	"HUD": ["size", "color", "alpha", "notices", "fps", "velocity", "version", "latency"],
 }
@@ -122,6 +125,7 @@ var mod_profile_dirty := false
 var mod_profile_save_at := 0.0
 var mod_greeted: Dictionary = {}
 var mod_give_counts: Dictionary = {}
+var mod_glass_next: Dictionary = {}
 var mod_host_has_mod := false
 var mod_hello_lobby := -1
 var mod_hello_host := 0
@@ -230,6 +234,7 @@ func _sync_mod_session() -> void:
 		mod_host_has_mod = false
 		mod_greeted.clear()
 		mod_give_counts.clear()
+		mod_glass_next.clear()
 		mod_hello_next = 0.0
 	mod_hello_lobby = Network.lobby_id
 	mod_hello_host = Network.lobby_host_id
@@ -433,6 +438,9 @@ func _toggle_mod(id: String) -> void:
 		if mod_menu_open: _refresh_mod_rows()
 		return
 	if !mod_game_active(): return
+	if id == "glass_break":
+		_break_all_glass()
+		return
 	if id == "money_mod_enabled" and !mod_session_active():
 		_mod_message("Деньги — только у ведущего")
 		return
@@ -442,6 +450,62 @@ func _toggle_mod(id: String) -> void:
 	_save_active_state()
 	_mod_message(MOD_TITLES[id] + (" включено" if get(id) else " выключено"))
 	if mod_menu_open: _refresh_mod_rows()
+
+func _break_all_glass() -> void:
+	if !mod_game_active(): return
+	if mod_session_active():
+		var count: int = _host_break_all_glass(Network.steam_id)
+		if count > 0: _mod_message("Разбито стёкол: %d" % count)
+		return
+	if mod_host_has_mod:
+		Network.send(1, self, "RPC_mod_break_glass", [])
+		_mod_message("Запрос ведущему")
+		return
+	var count: int = _guest_break_all_glass()
+	if count > 0: _mod_message("Разбито стёкол: %d" % count)
+
+func _guest_break_all_glass() -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("Glass"):
+		if !is_instance_valid(node): continue
+		var health = node.get("health")
+		if health == null or int(health) <= 0: continue
+		var mesh = node.get("mesh_instance")
+		if mesh != null and !mesh.visible: continue
+		for i in range(int(health)):
+			Network.send(0, node, "RPC_take_damage")
+		count += 1
+	return count
+
+func _host_break_all_glass(requester_id: int) -> int:
+	if !mod_session_active(): return 0
+	if time < float(mod_glass_next.get(requester_id, 0.0)): return 0
+	var count := 0
+	for node in get_tree().get_nodes_in_group("Glass"):
+		if !is_instance_valid(node): continue
+		var health = node.get("health")
+		if health == null or int(health) <= 0: continue
+		var mesh = node.get("mesh_instance")
+		if mesh != null and !mesh.visible: continue
+		Network.send(0, node, "RPC_destroy")
+		count += 1
+	if count > 0: mod_glass_next[requester_id] = time + 3.0
+	return count
+
+func RPC_mod_break_glass(remote_id: int) -> void:
+	if !mod_session_active() or !Network.has_member(remote_id): return
+	_host_break_all_glass(remote_id)
+
+func mod_bonebreaker_active(player_id: int) -> bool:
+	return bonebreaker_enabled and mod_local_player(player_id)
+
+func mod_limb_bones(human) -> Array:
+	var result: Array = []
+	if !is_instance_valid(human) or !is_instance_valid(human.bones): return result
+	for bone_name in ["upper_arm_L", "upper_arm_R", "forearm_L", "forearm_R", "thigh_L", "thigh_R", "shin_L", "shin_R"]:
+		var bone = human.bones.get_node_or_null(bone_name)
+		if is_instance_valid(bone): result.append(bone)
+	return result
 
 func _profile_path() -> String:
 	return "user://f9_%d.cfg" % mod_slot
@@ -845,6 +909,13 @@ func _refresh_mod_rows() -> void:
 			if id in MOD_KEYS:
 				var key_name := OS.get_keycode_string(mod_keys[id]) if mod_keys[id] else "—"
 				_mod_button(row, key_name, _bind_mod.bind(id)).custom_minimum_size.x = 90
+			if id == "glass_break":
+				var run := _mod_button(row, "ПУСК", _toggle_mod.bind(id))
+				run.disabled = !mod_game_active()
+				run.custom_minimum_size.x = 92
+				run.add_theme_stylebox_override("normal", _mod_button_style(Color("1f5a3f"), Color("2e8a5f")))
+				run.add_theme_color_override("font_color", Color("c9f5dd"))
+				continue
 			var state := "Вкл" if get(id) else "Выкл"
 			if id == "hp_mod_enabled": state = HP_NAMES[hp_mode]
 			if id == "observer_enabled" and !observer_available: state = "Наблюдение недоступно"
@@ -915,6 +986,7 @@ func _update_mod_hud() -> void:
 	if mod_game_active():
 		for id in MOD_KEYS:
 			if id == "money_mod_enabled" and !mod_session_active(): continue
+			if id == "glass_break": continue
 			if id == "hp_mod_enabled":
 				if hp_mode != HPMode.NORMAL: lines.append(HP_NAMES[hp_mode])
 			elif get(id): lines.append(MOD_TITLES[id])
@@ -988,7 +1060,7 @@ func get_melee_damage_multiplier() -> float:
 	return 1.0
 
 func _ready() -> void:
-	for method in ["RPC_mod_hello", "RPC_mod_hello_ack", "RPC_mod_give_item"]:
+	for method in ["RPC_mod_hello", "RPC_mod_hello_ack", "RPC_mod_give_item", "RPC_mod_break_glass"]:
 		if !Network.always_permitted_methods.has(method):
 			Network.always_permitted_methods.append(method)
 
